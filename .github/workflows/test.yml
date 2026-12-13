@@ -78,8 +78,13 @@ jobs:
             user_db=$databases
           fi
           echo "User TCC database: $user_db"
-          grant="INSERT OR REPLACE INTO access VALUES('kTCCServiceMicrophone',
-            'com.juri1212.Duophonic',0,2,3,1,NULL,NULL,0,'UNUSED',NULL,0,$(date +%s),NULL,NULL,'UNUSED',0);"
+          # Named columns: macOS 27 added two more, which keep their defaults.
+          grant="INSERT OR REPLACE INTO access (service, client, client_type, auth_value,
+            auth_reason, auth_version, csreq, policy_id, indirect_object_identifier_type,
+            indirect_object_identifier, indirect_object_code_identity, flags, last_modified,
+            pid, pid_version, boot_uuid, last_reminded)
+            VALUES('kTCCServiceMicrophone','com.juri1212.Duophonic',0,2,3,1,NULL,NULL,0,
+            'UNUSED',NULL,0,$(date +%s),NULL,NULL,'UNUSED',0);"
           sudo sqlite3 "$user_db" "$grant"
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "$grant"
 
