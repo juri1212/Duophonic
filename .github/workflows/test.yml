@@ -29,7 +29,7 @@ jobs:
   # The unit and the end-to-end tests share one runner and one build.
   test:
     name: Unit and end-to-end tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -58,12 +58,34 @@ jobs:
           exit 1
 
       # Without microphone access macOS records silence. The runners have SIP disabled, so
-      # the permission can be granted to the test host (the app) directly in the TCC database.
+      # the permission can be granted to the test host (the app) directly in the TCC databases.
+      # macOS 27 moved the user's database out of ~/Library into a root-owned ProtectedSystem
+      # container; this finds it the way the runner image's configure-tccdb-macos-27.sh does.
       - name: Grant microphone access
         run: |
-          grant="INSERT OR REPLACE INTO access VALUES('kTCCServiceMicrophone',
-            'com.juri1212.Duophonic',0,2,3,1,NULL,NULL,0,'UNUSED',NULL,0,$(date +%s),NULL,NULL,'UNUSED',0);"
-          sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "$grant"
+          user_db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          if [[ ! -f "$user_db" ]]; then
+            databases=$(sudo find /private/var/containers/Data/ProtectedSystem -mindepth 6 -maxdepth 6 \
+              -type f -path '*/Data/Library/Application Support/com.apple.TCC/TCC.db')
+            # With more than one, take the one the user's tccd has open.
+            if [[ $(grep -c . <<<"$databases") -gt 1 ]]; then
+              databases=$(sudo lsof -c tccd -Fn | sed -n 's/^n//p' | sort -u | grep -Fx "$databases" || true)
+            fi
+            if [[ $(grep -c . <<<"$databases") -ne 1 ]]; then
+              echo "::error::Couldn't find the user's TCC database:"$'\n'"$databases"
+              exit 1
+            fi
+            user_db=$databases
+          fi
+          echo "User TCC database: $user_db"
+          # Named columns: macOS 27 added two more, which keep their defaults.
+          grant="INSERT OR REPLACE INTO access (service, client, client_type, auth_value,
+            auth_reason, auth_version, csreq, policy_id, indirect_object_identifier_type,
+            indirect_object_identifier, indirect_object_code_identity, flags, last_modified,
+            pid, pid_version, boot_uuid, last_reminded)
+            VALUES('kTCCServiceMicrophone','com.juri1212.Duophonic',0,2,3,1,NULL,NULL,0,
+            'UNUSED',NULL,0,$(date +%s),NULL,NULL,'UNUSED',0);"
+          sudo sqlite3 "$user_db" "$grant"
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "$grant"
 
       - name: Build for testing
