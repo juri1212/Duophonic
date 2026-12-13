@@ -35,13 +35,13 @@ The App Store shows the first three screenshots in search results, so the most i
 | Field | en-US | Limit |
 |---|---|---|
 | Name | Duophonic: Share Audio | 30 |
-| Subtitle | Two headphones, one Mac | 30 |
+| Subtitle | Two headphones at once | 30 |
 | Promotional text | Movie night on a train? … | 170 |
 | Keywords | multi-output, dual, output, bluetooth, … | 100 bytes |
 | Primary / secondary category | Utilities / Music | |
 
-- **Name and subtitle carry the most search weight.** "Share Audio" and "Two headphones" are what people type when they look for this. The keywords don't repeat any of their words, because the App Store already indexes the name and subtitle.
-- **No Apple trademarks in the name, subtitle or keywords.** App Review rejects "AirPods" there (guidelines 2.3.7 and 5.2.5). Saying it works with AirPods in the description is fine.
+- **Name and subtitle carry the most search weight.** "Share Audio" and "two headphones at once" ("zwei Kopfhörer gleichzeitig") are what people type when they look for this. The keywords don't repeat any of their words, because the App Store already indexes the name and subtitle.
+- **No Apple trademarks in the name, subtitle or keywords, not even "Mac".** App Review rejects "AirPods" there (guidelines 2.3.7 and 5.2.5), and it rejected 1.0 for the subtitle "Two headphones, one Mac". Saying it works with AirPods, or plays your Mac's sound, in the description and promotional text is fine.
 - **Promotional text** can be changed at any time without a new app version. Use it for seasonal hooks, such as travel or holidays.
 - **The description makes no claims beyond the README.** It deliberately doesn't promise AirPlay, whose latency hasn't been tested with a multi-output device. It lists the limitations up front, which helps prevent one-star reviews.
 
