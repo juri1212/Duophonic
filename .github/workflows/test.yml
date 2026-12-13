@@ -29,7 +29,7 @@ jobs:
   # The unit and the end-to-end tests share one runner and one build.
   test:
     name: Unit and end-to-end tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - name: Checkout

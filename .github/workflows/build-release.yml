@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Build for macOS
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       contents: read
     env:
@@ -129,7 +129,7 @@ jobs:
 
   app-store:
     name: Upload to App Store Connect
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       contents: read
     # Opt in with the repository variable APP_STORE_UPLOAD=true once the App Store secrets are
