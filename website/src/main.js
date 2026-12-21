@@ -322,6 +322,10 @@ document.addEventListener('visibilitychange', () => {
   if (film.silent || film.link === null) { const gap = seconds() - film.paused; film.origin += gap; film.hero += gap; if (film.link !== null) film.link += gap; }
 });
 
+const header = () => $('.nav').classList.toggle('over', scrollY > 12);
+addEventListener('scroll', header, { passive: true });
+header();
+
 new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; }).observe($('#top'));
 new IntersectionObserver(([entry]) => { $('[data-sound]').classList.toggle('away', !entry.isIntersecting); }, { threshold: 0.2 }).observe($('#top'));
 new IntersectionObserver(([entry]) => { trying = entry.isIntersecting; voices.active = trying; hear(); }, { threshold: 0.35 }).observe($('#try'));

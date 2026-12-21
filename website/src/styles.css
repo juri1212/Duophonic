@@ -15,7 +15,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; }
-html { background: var(--night); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); -webkit-font-smoothing: antialiased; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { background: var(--night); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); -webkit-font-smoothing: antialiased; scroll-behavior: smooth; scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
 html.at-title, html.at-film { overflow: hidden; }
 body { overflow-x: clip; }
 h1, h2, h3 { font-family: var(--display); font-weight: 560; line-height: 1.14; letter-spacing: -.02em; text-wrap: balance; }
@@ -26,7 +26,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 img, canvas, svg { display: block; }
 ol, ul { list-style: none; padding: 0; }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; border-radius: 6px; }
-section { scroll-margin-top: 5rem; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .jump { position: fixed; left: 1rem; top: -4rem; z-index: 30; background: var(--ink); color: var(--night); padding: .6rem 1rem; border-radius: 10px; }
 .at-page .jump:focus { top: 1rem; }
@@ -50,7 +49,10 @@ section { scroll-margin-top: 5rem; }
 .at-page [data-page] { opacity: 1; visibility: visible; transition: opacity .9s ease .15s, visibility 0s; }
 
 /* Navigation ------------------------------------------------------------------------------------------------- */
-.nav { position: absolute; inset: 0 0 auto; z-index: 6; display: flex; align-items: center; gap: 1.5rem; padding: 1.25rem var(--edge); }
+.nav { position: fixed; inset: 0 0 auto; z-index: 6; display: flex; align-items: center; gap: 1.5rem; padding: .75rem var(--edge); }
+/* Clear on top of the hero, solid as soon as the page moves under it. */
+.nav::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgb(6 19 24 / .8); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px var(--line); opacity: 0; transition: opacity .25s; }
+.nav.over::before { opacity: 1; }
 .brand { display: flex; align-items: center; gap: .65rem; font-family: var(--display); font-weight: 560; font-size: 1.0625rem; letter-spacing: -.01em; text-decoration: none; margin-right: auto; }
 .nav nav { display: flex; gap: 1.75rem; font-weight: 550; font-size: 1rem; }
 .nav nav a { text-decoration: none; padding: .5rem 0; }
@@ -202,7 +204,7 @@ h1 span { white-space: nowrap; }
 
 /* How it works: a line that splits in two at the switch ------------------------------------------------------- */
 .line { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(2rem, 7vw, 8rem); padding: clamp(5rem, 14vh, 10rem) clamp(var(--edge), 9vw, 10rem); background: var(--deep); }
-.line h2 { position: sticky; top: 14vh; align-self: start; }
+.line h2 { position: sticky; top: max(14vh, 6.5rem); align-self: start; }
 .line li { position: relative; padding: 0 0 clamp(2.4rem, 6vh, 3.8rem) 4.5rem; }
 .line li:last-child { padding-bottom: 0; }
 .line li::before { content: ''; position: absolute; left: 0; top: .8rem; bottom: -.8rem; width: 28px; background: linear-gradient(90deg, var(--teal) 5px, transparent 5px 23px, var(--coral) 23px); }
@@ -249,12 +251,13 @@ footer .fine { max-width: 52rem; }
   .know dl > div { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 350px) {
-  .nav .brand { gap: .5rem; font-size: .95rem; }
-}
-
 @media (max-width: 400px) {
   .nav { gap: .75rem; }
+}
+
+/* Only the icon fits next to the button. */
+@media (max-width: 374px) {
+  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 @media (max-aspect-ratio: 11/10) {
