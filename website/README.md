@@ -51,8 +51,13 @@ The stills in `public/images` are frames of the film. The ones of the title and 
 
 The [Website workflow](../.github/workflows/website.yml) builds the page for every pull request that changes it. To publish it to GitHub Pages, run the workflow by hand (Actions → Website → Run workflow) on `main`.
 
-## App Store link
+## GitHub or App Store
 
-The page is written for the app being on the Mac App Store. Its links need the app's numeric ID: set `APP_STORE_ID` in [`vite.config.js`](vite.config.js). Without it, a local build only warns, but the workflow refuses to publish. The link works once Apple has approved the app, so publish after that.
+The download buttons in the header, the hero and at the end of the page are the same one, and `APP_STORE_ID` in [`vite.config.js`](vite.config.js) decides where it leads:
+
+- **Empty**: "Get it on GitHub", to the install steps in the repository's README.
+- **The app's number**: Apple's Mac App Store badge, to the app in the store. The descriptions for search engines and link previews change with it.
+
+Fill it in once Apple has approved the app, since the store link doesn't work before that. The number is the "Apple ID" under App Information in App Store Connect. Then publish the page again.
 
 `public/images/mac-app-store.svg` is Apple's official badge and has to stay unchanged.

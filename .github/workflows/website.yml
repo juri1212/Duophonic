@@ -43,9 +43,6 @@ jobs:
         run: npm ci
 
       - name: Build
-        env:
-          # Makes the build fail when something that has to be there on the live page is missing.
-          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && 'true' || '' }}
         run: npm run build
 
       - name: Upload the page

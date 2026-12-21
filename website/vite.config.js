@@ -1,26 +1,38 @@
 import { defineConfig } from 'vite';
 
 /**
- * The number behind "id" in the app's App Store link; in App Store Connect it is the "Apple ID"
- * under App Information. The page can't be published without it.
+ * The switch between GitHub and the Mac App Store. While this is empty, every download button leads to GitHub.
+ * Once the app is in the store, fill in its number and all buttons and texts change to the Mac App Store: it is the
+ * digits after "id" in the store link, or the "Apple ID" under App Information in App Store Connect.
  */
 const APP_STORE_ID = '';
 
-function appStoreLink() {
+const REPOSITORY = 'https://github.com/juri1212/Duophonic';
+const githubMark = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>';
+
+/** What index.html says in its %PLACEHOLDERS%. */
+const download = APP_STORE_ID ? {
+  GET: `<a class="badge" href="https://apps.apple.com/app/id${APP_STORE_ID}"><img src="./images/mac-app-store.svg" alt="Download on the Mac App Store" width="219" height="56"></a>`,
+  PLACE: 'on the Mac App Store',
+  SOURCE: `<a href="${REPOSITORY}">GitHub</a>`,
+  TRADEMARKS: ' Mac App Store is a service mark of Apple Inc.',
+} : {
+  GET: `<a class="badge github" href="${REPOSITORY}#quick-download--install">${githubMark}Get it on GitHub</a>`,
+  PLACE: 'on GitHub',
+  SOURCE: '',
+  TRADEMARKS: ' GitHub and its logo are trademarks of GitHub, Inc.',
+};
+
+function downloadLinks() {
+  if (APP_STORE_ID && !/^\d+$/.test(APP_STORE_ID)) throw new Error('APP_STORE_ID in website/vite.config.js has to be a number, without "id".');
   return {
-    name: 'app-store-link',
-    transformIndexHtml: (html) => {
-      if (!/^\d+$/.test(APP_STORE_ID)) {
-        if (process.env.PUBLISH) throw new Error('Set APP_STORE_ID in website/vite.config.js before publishing.');
-        console.warn('APP_STORE_ID is not set in vite.config.js: the download links only open the App Store.');
-      }
-      return html.replaceAll('%APP_STORE%', APP_STORE_ID ? `https://apps.apple.com/app/id${APP_STORE_ID}` : 'https://apps.apple.com/');
-    },
+    name: 'download-links',
+    transformIndexHtml: (html) => html.replace(/%(GET|PLACE|SOURCE|TRADEMARKS)%/g, (_, name) => download[name]),
   };
 }
 
 export default defineConfig({
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  plugins: [appStoreLink()],
+  plugins: [downloadLinks()],
 });

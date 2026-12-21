@@ -35,10 +35,13 @@ section { scroll-margin-top: 5rem; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .7rem 1.7rem; border-radius: 99px; background: var(--teal); color: #032523; font-weight: 700; text-decoration: none; white-space: nowrap; transition: background .2s, transform .2s; }
 .button:hover { background: #4be3da; }
 .button:active { transform: scale(.98); }
-.badge { display: block; border-radius: 10px; transition: transform .2s; }
-.badge img { display: block; width: auto; height: 3.5rem; }
+/* The one download button, here and small in the header: Apple's badge or its counterpart for GitHub, see vite.config.js. */
+.badge { --tall: 3.5rem; display: block; flex: none; border-radius: calc(var(--tall) * .18); transition: transform .2s, background .2s; }
+.badge img { display: block; width: auto; height: var(--tall); }
 .badge:active { transform: scale(.98); }
-.button.small { min-height: 2.6rem; padding: .4rem 1.15rem; font-size: .9688rem; }
+.badge.github { display: inline-flex; align-items: center; gap: .55em; height: var(--tall); padding: 0 1.1em 0 .85em; background: var(--ink); color: var(--night); font-weight: 700; font-size: calc(var(--tall) * .34); letter-spacing: -.01em; text-decoration: none; white-space: nowrap; }
+.badge.github:hover { background: #fff; }
+.badge.github svg { height: 1.55em; }
 .quiet { min-height: 3.25rem; padding: .7rem 1.2rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .3em; }
 .quiet:hover { text-decoration-color: currentColor; }
 
@@ -52,6 +55,7 @@ section { scroll-margin-top: 5rem; }
 .nav nav { display: flex; gap: 1.75rem; font-weight: 550; font-size: 1rem; }
 .nav nav a { text-decoration: none; padding: .5rem 0; }
 .nav nav a:hover { text-decoration: underline; }
+.nav .badge { --tall: 2.5rem; }
 
 /* Stage ------------------------------------------------------------------------------------------------------ */
 .hero { position: relative; height: 100vh; height: 100svh; min-height: 34rem; overflow: hidden; isolation: isolate; }
@@ -251,7 +255,6 @@ footer .fine { max-width: 52rem; }
 
 @media (max-width: 400px) {
   .nav { gap: .75rem; }
-  .nav .button { padding-inline: .9rem; font-size: .92rem; }
 }
 
 @media (max-aspect-ratio: 11/10) {
