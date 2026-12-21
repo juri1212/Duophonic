@@ -240,7 +240,9 @@ function frame(now) {
   } else {
     stage.shift = room; stage.matte = 0;
     const since = film.waking ? wake(seconds() - film.hero) : seconds() - film.hero;
-    stage.render('hero', since, END + since, { groove: { her: 0.8, him: 0.8 } });
+    // They nod along as the page appears, then just sit and listen.
+    const nod = 1 - smooth(2, 5, since);
+    stage.render('hero', since, END + since, { groove: { her: nod, him: nod } });
   }
 }
 
