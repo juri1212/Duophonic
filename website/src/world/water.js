@@ -84,6 +84,8 @@ export class Water {
     cam.up.set(top.x, -top.y, top.z);
     cam.lookAt(flip(look));
     cam.projectionMatrix.copy(camera.projectionMatrix);
+    // The mirrored view is the wrong way round, so a picture that is moved sideways moves the other way in it.
+    cam.projectionMatrix.elements[8] *= -1;
     cam.near = camera.near; cam.far = camera.far;
     cam.updateMatrixWorld();
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
