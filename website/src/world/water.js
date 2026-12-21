@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
+
+export const WATER = -15;
+
+/** The sea, with a planar reflection of the train, the viaduct and the islands. */
+export class Water {
+  constructor() {
+    this.target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    this.camera = new THREE.PerspectiveCamera();
+    this.matrix = new THREE.Matrix4();
+    this.uniforms = {
+      ...skyUniforms,
+      tMirror: { value: this.target.texture }, uMirror: { value: this.matrix }, uUse: { value: 1 }, uGround: { value: 0 },
+      uGlow: { value: new THREE.Vector4(0, 0, 0, 0) },
+    };
+    const material = new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        uniform mat4 uMirror; varying vec4 vM; varying vec3 vP;
+        void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vM = uMirror * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */ `
+        varying vec4 vM; varying vec3 vP;
+        uniform sampler2D tMirror; uniform float uUse, uGround; uniform vec4 uGlow;
+        ${noiseGLSL}
+        ${skyGLSL}
+        // Sum of drifting waves with their exact slopes; the smallest ones fade out before they alias.
+        vec2 waves(vec2 p, float dist) {
+          vec2 s = vec2(0.); float len = 34., amp = .045, a = .6;
+          for (int i = 0; i < 17; i++) {
+            vec2 d = vec2(cos(a), sin(a)); float k = 6.2831853 / len;
+            float fade = 1. - smoothstep(len * 22., len * 90., dist);
+            float ph = dot(p, d) * k + uClock * sqrt(9.8 * k) * .8 + float(i) * 1.7;
+            float w = exp(sin(ph) - 1.);
+            s += d * w * cos(ph) * amp * fade;
+            p += d * w * len * .02;
+            len *= .74; amp *= .985; a += 2.399;
+          }
+          return s;
+        }
+        void main() {
+          vec3 toEye = cameraPosition - vP; float dist = length(toEye); vec3 v = toEye / dist;
+          vec2 g = vec2(vP.x + uGround, vP.z);
+          float gust = .55 + .75 * smoothstep(.3, .7, vnoise(vec3(g * .011, uClock * .03)));
+          vec2 s = waves(g, dist) * gust;
+          vec3 n = normalize(vec3(-s.x, 1., -s.y));
+          // Unresolved waves tilt the far water towards the viewer and blur what it mirrors.
+          float rough = smoothstep(40., 900., dist);
+          vec3 r = reflect(-v, n); r.y = abs(r.y) + rough * .055; r = normalize(r);
+          vec3 sky = skyColor(r, 1. + rough * 3.);
+          vec4 m = texture2D(tMirror, vM.xy / vM.w + vec2(s.x * .35, abs(s.y) * .9 + s.y * .3) * clamp(14. / dist, .05, .8));
+          vec3 mirror = mix(sky, m.rgb, m.a * uUse);
+          float fres = .02 + .98 * pow(1. - clamp(dot(n, v), 0., 1.), 5.);
+          fres = mix(fres, min(fres, .55), rough * .5);
+          vec3 up = skyColor(vec3(0., 1., .01), 7.);
+          vec3 body = up * vec3(.03, .1, .12) + uSunCol * vec3(.002, .02, .02) * (.5 + s.x * 4.);
+          vec3 c = mix(body, mirror, fres);
+          float sp = max(dot(normalize(reflect(-v, normalize(vec3(-s.x * 1.3, 1., -s.y * 1.3)))), uSunDir), 0.);
+          c += uSunCol * (pow(sp, mix(900., 160., rough)) * mix(7., 1.1, rough) + pow(sp, 40.) * .1);
+          float w = length(vP.xz - uGlow.xz);
+          c += vec3(.02, .55, .5) * uGlow.w * exp(-w * w * .0009) * (.12 + clamp(s.x * 3. + s.y * 2., 0., 1.) * 1.6 + fres);
+          float haze = 1. - exp(-dist * dist * 9e-8 - dist * 1.1e-4);
+          c = mix(c, hazeColor(-v), haze);
+          gl_FragColor = vec4(c, 1.);
+        }`,
+      uniforms: this.uniforms,
+    });
+    const geometry = new THREE.CircleGeometry(6000, 64).rotateX(-Math.PI / 2);
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.position.y = WATER;
+    this.mesh.renderOrder = -5;
+  }
+
+  resize(width, height) { this.target.setSize(Math.max(8, Math.round(width)), Math.max(8, Math.round(height))); }
+
+  /** Renders the mirrored view. The mirror's alpha marks where something other than sky reflects. */
+  reflect(renderer, scene, camera, hidden) {
+    const up = camera.position.y - WATER;
+    const cam = this.camera;
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(eye);
+    const top = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const flip = (p) => { p.y = 2 * WATER - p.y; return p; };
+    cam.position.copy(flip(eye.clone()));
+    cam.up.set(top.x, -top.y, top.z);
+    cam.lookAt(flip(look));
+    cam.projectionMatrix.copy(camera.projectionMatrix);
+    cam.near = camera.near; cam.far = camera.far;
+    cam.updateMatrixWorld();
+    cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    this.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    const visible = hidden.map((o) => o.visible);
+    hidden.forEach((o) => { o.visible = false; });
+    renderer.setRenderTarget(this.target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    if (up > 0) renderer.render(scene, cam);
+    renderer.setRenderTarget(null);
+    hidden.forEach((o, i) => { o.visible = visible[i]; });
+  }
+}
