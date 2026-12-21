@@ -30,7 +30,7 @@ npm run preview   # serves dist/
 | `src/world/`, `src/cabin/` | Landscape, train, whale; coach and props |
 | `src/post.js` | Depth of field, bloom, grading |
 | `src/sound.js` | The four pieces of music, and one volume per ear in "Try it" |
-| `tools/` | Scripts that made the characters, skies and music |
+| `tools/` | Scripts that made the characters, skies, music and stills |
 
 The resolution of the film adapts to the graphics hardware while it plays.
 
@@ -42,9 +42,10 @@ The results are checked in, so a build needs none of these steps.
 node tools/build-characters.mjs   # public/models, from Microsoft Rocketbox
 node tools/build-skies.mjs        # public/sky, from Poly Haven
 node tools/compose.mjs            # public/audio, needs ffmpeg
+node tools/build-stills.mjs       # public/images/title*.webp and hero*.webp, needs a browser
 ```
 
-The stills in `public/images` are frames of the film. Licenses and credits are in [`public/credits.txt`](public/credits.txt), which the page links to and which has to ship with it.
+The stills in `public/images` are frames of the film. The ones of the title and the hero are what a visitor sees while the film loads. They are its first frame, laid out by the styles exactly like the live picture, so run `build-stills.mjs` again after changing those shots. Licenses and credits are in [`public/credits.txt`](public/credits.txt), which the page links to and which has to ship with it.
 
 ## Deployment
 

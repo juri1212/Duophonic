@@ -107,8 +107,8 @@ const shots = [
 ];
 
 const titleShot = {
-  ...outside, hop: 288, fov: () => 38, tod: () => 0.04,
-  eye: (t) => [112 + Math.sin(t * 0.09) * 9, 5 + Math.sin(t * 0.13) * 1.4, 26 + Math.sin(t * 0.07) * 4], look: () => [60, 2.4, 0],
+  ...outside, hop: 608, fov: () => 38, tod: () => 0.04,
+  eye: (t) => [118 + Math.sin(t * 0.09) * 5, 6 + Math.sin(t * 0.13) * 1.2, 28 + Math.sin(t * 0.07) * 3], look: () => [60, 2.4, 0],
 };
 
 const heroShot = {

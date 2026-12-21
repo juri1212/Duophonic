@@ -1,6 +1,6 @@
 import '@fontsource-variable/unbounded/wght.css';
 import '@fontsource-variable/figtree/wght.css';
-import { BEAT, END, FLIP, smooth } from './film/time.js';
+import { BEAT, END, FLIP, clamp, smooth } from './film/time.js';
 import { createPanel } from './panel.js';
 import { Sound } from './sound.js';
 import { createVoices } from './voices.js';
@@ -13,8 +13,10 @@ const sound = new Sound(base);
 const canvas = $('#film');
 
 // `t` counts seconds since the film started. It holds still in film time while the switch waits for someone.
-const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, ready: false, queued: null, link: null, paused: 0 };
+const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, ready: false, waking: false, queued: null, link: null, paused: 0 };
 const seconds = () => performance.now() / 1000;
+/** The film takes over from a still of its first frame: it stands for a moment, then gathers speed. */
+const wake = (t) => { const over = 2.6, u = clamp((t - 0.45) / over); return over * (u ** 3 - u ** 4 / 2) + Math.max(0, t - 0.45 - over); };
 const params = new URLSearchParams(location.search);
 
 const captions = [
@@ -41,7 +43,8 @@ function load() {
     fit();
     await stage.load(base, (part) => progress(part * 0.92));
     progress(1);
-    film.ready = true;
+    film.origin = film.hero = seconds();
+    film.ready = film.waking = true;
     html.classList.add('film-ready');
     if (film.queued) begin(film.queued);
   })().catch((error) => {
@@ -68,7 +71,7 @@ function begin({ muted = false } = {}) {
     return;
   }
   film.queued = null;
-  Object.assign(film, { mode: 'film', dropAt: Infinity, shared: false, solo: false, link: null });
+  Object.assign(film, { mode: 'film', waking: false, dropAt: Infinity, shared: false, solo: false, link: null });
   hear();
   filmPanel.set(false, true);
   if (!muted) setSound(true); else setSound(false);
@@ -101,7 +104,7 @@ function flip() {
 
 function toPage() {
   const fromFilm = film.mode === 'film';
-  Object.assign(film, { mode: 'hero', hero: seconds(), queued: null, solo: false });
+  Object.assign(film, { mode: 'hero', waking: false, hero: seconds(), queued: null, solo: false });
   hear();
   if (sound.context && sound.on && !(fromFilm && sound.page && filmTime(seconds() - film.origin) >= END)) sound.rest(1.2);
   screen('page');
@@ -219,7 +222,7 @@ function frame(now) {
   const wide = stage.aspect > 1.1, room = wide ? [0.2, 0.03] : [0, 0.3];
   if (film.mode === 'title') {
     stage.shift = wide ? [0.1, -0.2] : [-0.16, -0.2]; stage.matte = 0;
-    stage.render('title', 0, seconds() - film.origin);
+    stage.render('title', 0, wake(seconds() - film.origin));
   } else if (film.mode === 'film') {
     const t = Math.max(0, seconds() - film.origin), T = filmTime(t);
     if (T >= END) { toPage(); film.hero = seconds() - (T - END); return; }
@@ -236,7 +239,7 @@ function frame(now) {
     overlay(t, T);
   } else {
     stage.shift = room; stage.matte = 0;
-    const since = seconds() - film.hero;
+    const since = film.waking ? wake(seconds() - film.hero) : seconds() - film.hero;
     stage.render('hero', since, END + since, { groove: { her: 0.8, him: 0.8 } });
   }
 }

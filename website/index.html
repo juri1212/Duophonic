@@ -18,7 +18,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./icon.png" type="image/png">
   <link rel="apple-touch-icon" href="./touch-icon.png">
-  <link rel="preload" as="image" href="./images/title.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="./images/title.webp" media="not all and (max-aspect-ratio: 11/10)" fetchpriority="high">
+  <link rel="preload" as="image" href="./images/title-tall.webp" media="(max-aspect-ratio: 11/10)" fetchpriority="high">
   <link rel="stylesheet" href="/src/styles.css">
   <script type="module" src="/src/main.js"></script>
   <script>document.documentElement.classList.add(location.hash.length > 1 || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'at-page' : 'at-title');</script>
@@ -45,8 +46,8 @@
 
   <section class="hero" id="top" aria-label="Introduction">
     <div class="stage" aria-hidden="true">
-      <img class="poster poster-title" src="./images/title.webp" alt="" width="1920" height="1080">
-      <img class="poster poster-hero" src="./images/hero.webp" alt="" width="1920" height="1080" loading="lazy">
+      <picture class="poster poster-title"><source media="(max-aspect-ratio: 11/10)" srcset="./images/title-tall.webp"><img src="./images/title.webp" alt=""></picture>
+      <picture class="poster poster-hero"><source media="(max-aspect-ratio: 11/10)" srcset="./images/hero-tall.webp"><img src="./images/hero.webp" alt="" loading="lazy"></picture>
       <canvas id="film"></canvas>
       <div class="scrim"></div>
     </div>
