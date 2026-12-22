@@ -34,7 +34,9 @@ export class Pace {
 
   get least() { return Math.min(this.most, Math.max(this.most / 2, 0.62)); }
   /** Fast displays get every second or third frame, which leaves 60 or a little more. */
-  get every() { return Math.max(1, Math.floor(17.4 / this.interval)) * (this.half || this.resting ? 2 : 1); }
+  get #full() { return Math.max(1, Math.floor(17.4 / this.interval)); }
+  /** Resting leaves out every other picture only where they come more than 40 times per second: a phone in power-saving mode keeps its 30. */
+  get every() { const full = this.#full; return full * (this.half || (this.resting && this.interval * full < 25) ? 2 : 1); }
   /** Milliseconds between two pictures, and what drawing one may take. */
   get step() { return this.interval * this.every; }
   get budget() { return this.step * 0.8; }
@@ -100,7 +102,7 @@ export class Pace {
    */
   rest(on, over = false) {
     const before = this.detail;
-    if (over ? !this.#awake : on === this.resting || (!on && this.#unit * before ** 2 > this.budget / 2)) return false;
+    if (over ? !this.#awake : on === this.resting || (!on && this.#unit * before ** 2 > this.interval * this.#full * 0.8)) return false;
     this.resting = on;
     this.#late = this.#calm = this.#sum = this.#frames = 0;
     if (on) this.#awake ??= { detail: before, half: this.half, most: this.most };

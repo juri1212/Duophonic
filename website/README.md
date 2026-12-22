@@ -39,7 +39,7 @@ npm run preview   # serves dist/
 - The canvas has up to two pixels for each one of the page. `pace.js` decides how many of them the scene is drawn with: it times a frame at the start and again when frames are late, so that a phone in power-saving mode, which shows 30 frames per second at most, keeps its sharp picture. On weak graphics it halves the frame rate before the picture gets soft.
 - Phones get smaller textures of the two of them (`public/models/small`).
 - Shaders are compiled side by side and before they are needed. Three.js makes all of them anew when the number of lights changes, so every light is in the scene from the start.
-- On the page, only the blurred world outside moves. While the pointer rests, the film is drawn half as often there (`rest` in `pace.js`), which leaves time for a sharper picture and takes load off the graphics.
+- On the page, only the blurred world outside moves. While the pointer rests, the film is drawn half as often there (`rest` in `pace.js`), which leaves time for a sharper picture and takes load off the graphics. A display that shows only 30 frames per second keeps all of them.
 
 ## Assets
 
