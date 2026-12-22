@@ -1,21 +1,22 @@
 name: Tests
 
 # macOS runners are scarce, so this runs once per change: on pull requests and on main, not on
-# every branch push, and not when only the App Store listing or the docs changed.
+# every branch push, and only when something the app or its tests are built from changed. Add any
+# new folder the Xcode project uses to the list.
+#
+# To run it without such a change: Actions → Tests → Run workflow.
 on:
   push:
     branches:
       - main
-    paths-ignore: &non-code
-      - 'appstore/**'
-      - 'docs/**'
-      - '**/*.md'
-      - 'Gemfile'
-      - 'Gemfile.lock'
-      - 'scripts/upload-app-store-listing.sh'
-      - '.github/workflows/app-store-listing.yml'
+    paths: &app
+      - 'Duophonic/**'
+      - 'DuophonicTests/**'
+      - 'Duophonic.xcodeproj/**'
+      - '.github/workflows/test.yml'
   pull_request:
-    paths-ignore: *non-code
+    paths: *app
+  workflow_dispatch: {}
 
 permissions:
   contents: read
