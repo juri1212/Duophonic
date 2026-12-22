@@ -23,21 +23,22 @@ export async function loadCharacters(base, { small = false, onProgress } = {}) {
   return { her, him };
 }
 
-/** Lets light bleed past the shadow line in red, the way it does through skin. */
-function skin(material, eyes) {
+/** Lets light bleed past the shadow line in red, the way it does through skin. `shine`: how bright lamps show in the eyes; dark ones lose their color to them. */
+function skin(material, eyes, shine = 1) {
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         'reflectedLight.directDiffuse += irradiance * ',
         `vec3 wrap = vec3( .26, .09, .05 ) * skinAmount;
-         reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1. + wrap ) ) * directLight.color * `))
-      .replace('#include <common>', '#include <common>\nfloat skinAmount = 0.;')
+         reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1. + wrap ) ) * directLight.color * `).replace(
+        'irradiance * specularBRDF', 'irradiance * eyeShine * specularBRDF'))
+      .replace('#include <common>', '#include <common>\nfloat skinAmount = 0., eyeShine = 1.;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec3 sk = diffuseColor.rgb;
         skinAmount = smoothstep( .4, .55, ( sk.r - sk.b ) / max( sk.r, .01 ) ) * smoothstep( .08, .25, sk.r );
-        ${eyes ? 'if ( vMapUv.x < .33 && vMapUv.y > .855 && vMapUv.x > .19 ) { roughnessFactor = .2; skinAmount = 0.; diffuseColor.rgb *= .5; }' : ''}`);
+        ${eyes ? `if ( vMapUv.x < .33 && vMapUv.y > .855 && vMapUv.x > .19 ) { roughnessFactor = .2; eyeShine = ${shine.toFixed(2)}; skinAmount = 0.; diffuseColor.rgb *= .5; }` : ''}`);
   };
-  material.customProgramCacheKey = () => `skin${eyes}`;
+  material.customProgramCacheKey = () => `skin${eyes}${shine}`;
   return material;
 }
 
@@ -69,6 +70,36 @@ function strands(material, lengths) {
   material.customProgramCacheKey = () => `strands ${lengths}`;
 }
 
+/**
+ * Curls: every lock is lit as part of the whole head of hair, whichever side of it faces the camera, and
+ * shines along its strands instead of across a flat surface, once white and once in the color of the hair.
+ */
+function curls(material) {
+  strands(material);
+  const { onBeforeCompile } = material;
+  material.onBeforeCompile = (shader) => {
+    onBeforeCompile(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 _strand; varying vec3 vStrand;')
+      .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvStrand = normalMatrix * ( skinMatrix * vec4( _strand.xyz, 0. ) ).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStrand; vec3 strand; float stagger;')
+      .replace('#include <normal_fragment_begin>', /* glsl */ `
+        #include <normal_fragment_begin>
+        normal *= faceDirection;
+        strand = normalize( vStrand );
+        stagger = ( dot( texture2D( map, vMapUv ).rgb, vec3( 1.4 ) ) - .3 ) * .5;`)
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment
+        .replace('reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;', /* glsl */ `
+          vec3 between = normalize( directLight.direction + geometryViewDir );
+          float a = dot( normalize( strand + geometryNormal * ( stagger - .1 ) ), between ), b = dot( normalize( strand + geometryNormal * ( stagger + .12 ) ), between );
+          float lit = saturate( dot( geometryNormal, directLight.direction ) * .75 + .25 );
+          reflectedLight.directSpecular += directLight.color * lit * ( pow( max( 0., 1. - a * a ), 60. ) * .022 + pow( max( 0., 1. - b * b ), 14. ) * .3 * material.diffuseColor );`)
+        .replace('reflectedLight.directDiffuse += irradiance * ', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + .3 ) / 1.3 ) * directLight.color * '));
+  };
+  material.customProgramCacheKey = () => 'curls';
+}
+
 /** Two-bone arms, finger curls and gaze on top of a Biped skeleton in its A-pose. */
 export class Character {
   constructor(model, name, surfaces) {
@@ -94,14 +125,14 @@ export class Character {
         if (kind === 'hair') {
           m.alphaToCoverage = true;
           m.alphaTest = 0.32;
-          strands(m, name === 'her' && [0.69, 0.01, 0.806, 0.605]);
-          m.roughness = name === 'her' ? 0.74 : 0.62;
-          m.color.set(name === 'her' ? '#f0e8e2' : '#d8ccc4');
+          if (name === 'her') strands(m, [0.69, 0.01, 0.806, 0.605]); else curls(m);
+          m.roughness = name === 'her' ? 0.74 : 0.8;
+          m.color.set(name === 'her' ? '#f0e8e2' : '#ffffff');
           m.side = THREE.DoubleSide;
           m.shadowSide = THREE.DoubleSide;
           o.renderOrder = 2;
         } else {
-          skin(m, kind === 'head');
+          skin(m, kind === 'head', name === 'her' ? 1 : 0.3);
           m.normalScale?.setScalar(kind === 'head' ? 0.9 : 1);
         }
       }
@@ -158,6 +189,7 @@ export class Character {
   express(values) {
     for (const kind of ['head', 'hair']) {
       const mesh = this.meshes[kind];
+      if (!mesh?.morphTargetInfluences) continue;
       mesh.morphTargetInfluences.fill(0);
       for (const [key, value] of Object.entries(values)) {
         mesh.morphTargetInfluences[mesh.morphTargetDictionary[key]] = value;
