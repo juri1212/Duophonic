@@ -53,7 +53,7 @@ async function shoot(stills) {
       render(scene, view, { ...state, aperture: state.aperture * blur });
       view.fov = fov;
     };
-    stage.render(mode, 0, mode === 'hero' ? END : 0, { groove: { her: 1, him: 1 } });
+    stage.render(mode, 0, mode === 'hero' ? END : 0, { groove: { her: 0, him: 0 }, idle: 0 });
     const picture = await new Promise((resolve) => { canvas.toBlob(resolve); });
     await fetch(`/still/${name}`, { method: 'POST', body: picture });
   }
