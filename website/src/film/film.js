@@ -101,7 +101,7 @@ const shots = [
     eye: path([[44.4, [-72, 3, -96]], [48, [-54, 7, -92]]]), look: path([[44.4, [30, 9, -14]], [48, [32, 14, -14]]]),
   },
   { // And here the page begins.
-    at: 48, ...inside, hop: 1920, tod: () => 1.8, env: 2, fov: track([[48, 34], [49.8, 34], [52.6, 37]]), shake: () => 0.0014,
+    at: 48, ...inside, hop: 1920, tod: () => 1.8, env: 2, fov: track([[48, 34], [49.8, 34], [52.6, 37]]), shake: track([[49.8, 0.0014], [52.6, 0]]),
     eye: path([[48, [1.34, 2.5, 0.2]], [END, [1.16, 2.49, 0.02]]]), look: () => [-0.35, 2.36, -0.8], focus: track([[48, 1.7], [END, 1.52]]), aperture: () => 0.02,
   },
 ];
@@ -111,9 +111,10 @@ const titleShot = {
   eye: (t) => [118 + Math.sin(t * 0.09) * 5, 6 + Math.sin(t * 0.13) * 1.2, 28 + Math.sin(t * 0.07) * 3], look: () => [60, 2.4, 0],
 };
 
+/** Holds still behind the page: only the world outside, the light and the display move. */
 const heroShot = {
-  ...inside, hop: 1920, tod: () => 1.8, env: 2, fov: () => 37, shake: () => 0.0014,
-  eye: (t) => { const s = t - END, k = 1 - Math.exp(-s / 5); return [1.16 + Math.sin(s * 0.22) * 0.04 * k, 2.49 + Math.sin(s * 0.17) * 0.012 * k, 0.02 + Math.sin(s * 0.13) * 0.07 * k]; }, look: () => [-0.35, 2.36, -0.8], focus: () => 1.52, aperture: () => 0.02,
+  ...inside, hop: 1920, tod: () => 1.8, env: 2, fov: () => 37,
+  eye: () => [1.16, 2.49, 0.02], look: () => [-0.35, 2.36, -0.8], focus: () => 1.52, aperture: () => 0.02,
 };
 
 // What the two of them do. Turning to the left is positive; the window is to the left.

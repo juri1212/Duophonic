@@ -90,6 +90,8 @@ function follow() {
   film.link = seconds() - sound.now;
 }
 
+/** Nobody nods or sways. */
+const still = { groove: { her: 0, him: 0 }, idle: 0 };
 const filmTime = (t) => (t < film.dropAt ? Math.min(t, FLIP - 0.001) : FLIP + t - film.dropAt);
 
 function flip() {
@@ -186,6 +188,18 @@ function fit() {
   stage.resize(box.width, box.height, ratio);
 }
 
+/**
+ * The sound's clock, read once per frame. Some outputs move it on in large steps; between two of them it is carried on
+ * here, or the picture would jump back and forth. It counts as stalled when no step comes for a while.
+ */
+const clock = { read: -1, at: 0 };
+function hearing() {
+  const { now } = sound, at = seconds();
+  if (now !== clock.read) { clock.read = now; clock.at = at; }
+  const since = at - clock.at;
+  return { now: now + Math.min(since, 0.3), stalled: since > 0.3 };
+}
+
 // Start with what the display asks for, then settle on what the graphics can do.
 let ratio = Math.min(devicePixelRatio, 1.6) * (Math.min(innerWidth, innerHeight) < 600 ? 0.85 : 1);
 let slow = 0, frames = 0, strikes = 0, last = 0, seen = true;
@@ -199,10 +213,10 @@ function frame(now) {
   if (!film.ready || !stage || document.hidden) return;
 
   // The soundtrack keeps the time: when it stalls, the film waits.
-  if (film.link !== null && sound.context) {
-    const drift = seconds() - sound.now - film.link;
-    const step = Math.abs(drift) > 0.05 ? drift : drift * 0.02;
-    film.origin += step; film.hero += step; film.link += step;
+  if (film.mode === 'film' && film.link !== null && sound.context) {
+    const heard = hearing(), drift = seconds() - heard.now - film.link;
+    const step = heard.stalled || Math.abs(drift) > 0.05 ? drift : drift * 0.02;
+    film.origin += step; film.link += step;
   }
   if (film.mode === 'hero' && !seen) return;
 
@@ -234,15 +248,14 @@ function frame(now) {
     const black = T < 0.8 ? 1 - T / 0.8 : 0;
     // One short flash of teal as the sound arrives.
     const flash = T >= FLIP ? 0.55 * Math.exp(-(T - FLIP) * 9) : 0;
-    const { screen } = stage.render('film', T, t < film.dropAt ? t : T, { groove: { her: T > 14 ? 1 : 0.4, him: smooth(FLIP + 0.6, FLIP + 2, T) }, fade: flash ? [0.5, 1, 0.96, flash] : [0.01, 0.03, 0.04, black] });
+    const { screen } = stage.render('film', T, t < film.dropAt ? t : T, { groove: { her: (T > 14 ? 1 : 0.4) * (1 - make), him: smooth(FLIP + 0.6, FLIP + 2, T) * (1 - make) }, idle: 1 - make, fade: flash ? [0.5, 1, 0.96, flash] : [0.01, 0.03, 0.04, black] });
     if (film.solo !== (screen && !film.shared)) { film.solo = !film.solo; hear(); }
     overlay(t, T);
   } else {
     stage.shift = room; stage.matte = 0;
     const since = film.waking ? wake(seconds() - film.hero) : seconds() - film.hero;
-    // They nod along as the page appears, then just sit and listen.
-    const nod = 1 - smooth(2, 5, since);
-    stage.render('hero', since, END + since, { groove: { her: nod, him: nod } });
+    // The two of them came to rest as the film ended. On the page they hold still and only blink.
+    stage.render('hero', since, END + since, still);
   }
 }
 
@@ -320,8 +333,11 @@ new ResizeObserver(fit).observe(canvas);
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { film.paused = seconds(); film.silent = !sound.running; sound.context?.suspend(); return; }
-  if (sound.on) sound.context?.resume();
-  if (film.silent || film.link === null) { const gap = seconds() - film.paused; film.origin += gap; film.hero += gap; if (film.link !== null) film.link += gap; }
+  // Also while the sound is off: the film follows its clock either way.
+  sound.context?.resume();
+  const gap = seconds() - film.paused;
+  film.hero += gap;
+  if (film.silent || film.link === null) { film.origin += gap; if (film.link !== null) film.link += gap; }
 });
 
 const header = () => $('.nav').classList.toggle('over', scrollY > 12);

@@ -129,15 +129,15 @@ export class Stage {
     this.whale.pointScale.value = h * 1.3;
   }
 
-  /** Sitting, breathing, nodding to the beat; the rest comes from the script. */
-  #act(state, clock, groove) {
+  /** Sitting, breathing, nodding to the beat; the rest comes from the script. `idle` 0 keeps body, head and gaze still. */
+  #act(state, clock, groove, idle) {
     const { her, him } = this;
     for (const [who, ch, z] of [['her', her, SEATS.aisle], ['him', him, SEATS.window]]) {
       const a = state.act[who], seed = who === 'her' ? 0 : 4, beat = clock / BEAT;
       // A nod goes down on the beat and comes back up slower.
       const nod = Math.cos((beat % 1) ** 0.75 * Math.PI * 2) * 0.5 + 0.5;
       const feel = who === 'her' ? groove.her : groove.him;
-      const sway = wobble(clock * 0.9, seed) * 0.006, breath = Math.sin(clock * 1.5 + seed);
+      const sway = wobble(clock * 0.9, seed) * 0.006 * idle, breath = Math.sin(clock * 1.5 + seed) * idle;
       ch.reset();
       ch.root.position.set(SEATS.x - 0.1, F + 0.55 - ch.rest.Pelvis.p.y, z);
       ch.turn('Pelvis', -0.12);
@@ -145,12 +145,12 @@ export class Stage {
       ch.turn('Spine1', (who === 'her' ? 0.14 : 0.04) + a.lean + breath * 0.006 + nod * feel * 0.012, a.yaw * 0.12, sway + (who === 'him' ? -a.lean * 1.2 : 0));
       ch.turn('Spine2', breath * 0.008);
       ch.turn('Neck', 0.05 + a.pitch * 0.35 + nod * feel * 0.03, a.yaw * 0.32, sway);
-      ch.turn('Head', a.pitch * 0.65 + nod * feel * 0.055 + wobble(clock * 0.6, seed + 1) * 0.012, a.yaw * 0.6 + wobble(clock * 0.45, seed + 2) * 0.02, wobble(clock * 0.5, seed + 3) * 0.018 + Math.sin(beat * Math.PI) * feel * 0.02);
+      ch.turn('Head', a.pitch * 0.65 + nod * feel * 0.055 + wobble(clock * 0.6, seed + 1) * 0.012 * idle, a.yaw * 0.6 + wobble(clock * 0.45, seed + 2) * 0.02 * idle, wobble(clock * 0.5, seed + 3) * 0.018 * idle + Math.sin(beat * Math.PI) * feel * 0.02);
       ch.root.updateMatrixWorld(true);
 
       // Eyes lead the head and jump between points of interest.
       const hop = Math.floor(clock * 1.3 + seed), jump = (k) => ((Math.sin(hop * 127.1 + k * 311.7) * 43758.5453) % 1);
-      ch.gaze(jump(1) * 0.05 + a.yaw * 0.12, jump(2) * 0.03 + a.pitch * 0.35);
+      ch.gaze(jump(1) * 0.05 * idle + a.yaw * 0.12, jump(2) * 0.03 * idle + a.pitch * 0.35);
       const cycle = 3.7 + seed * 0.2, since = (clock + seed * 1.1) % cycle;
       const blink = Math.max(0, 1 - Math.abs(since - 0.09) / 0.085);
       const { brow, jaw } = a, smile = a.smile * 1.15;
@@ -209,7 +209,7 @@ export class Stage {
     return p.z < 1 && Math.abs(p.x) < 1.6 && Math.abs(p.y) < 1.6;
   }
 
-  render(mode, t, clock, { groove = { her: 1, him: 0 }, fade = [0, 0, 0, 0] } = {}) {
+  render(mode, t, clock, { groove = { her: 1, him: 0 }, idle = 1, fade = [0, 0, 0, 0] } = {}) {
     const state = compose(mode, t, clock);
     const { scene, renderer, post } = this;
     renderer.info.reset();
@@ -245,7 +245,7 @@ export class Stage {
     if (state.cabin) {
       scene.environment = this.environments[state.env];
       scene.environmentIntensity = tod < 1 ? 0.62 : 0.78;
-      this.#act(state, clock, groove);
+      this.#act(state, clock, groove, idle);
       // Masts cut through the sunlight.
       const p = (((travel - 24) % 48) + 48) % 48, mast = Math.min(p, 48 - p);
       const flicker = 1 - 0.7 * Math.exp(-((mast / 2.6) ** 2));
