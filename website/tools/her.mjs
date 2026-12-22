@@ -1,9 +1,6 @@
 // Her look, on top of the Rocketbox avatar she is made from: colors, face and haircut. Used by build-characters.mjs.
 import * as THREE from 'three';
-
-export const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
-
-const inBox = (u, v, [left, top, right, bottom]) => u > left && u < right && v > top && v < bottom;
+import { V, curve, dice, followShape, inBox, join, near, slimArms, smooth } from './mesh.mjs';
 
 /** Dyes dark brown hair chestnut: the lighter a strand already is, the more it gains. */
 function chestnut(data, i, amount) {
@@ -51,10 +48,7 @@ export function retouchHead({ data, info: { width: w, height: h } }) {
   }
 }
 
-/** Random numbers that are the same on every run. */
-function dice(seed) {
-  return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-}
+export const hairPicture = { size: 1536, webp: { quality: 70, alphaQuality: 75 } };
 
 /** The loose strands of her hair, and new ones in an empty part of the same picture; the lashes stay black. */
 export function retouchStrands({ data, info: { width: w, height: h } }) {
@@ -96,7 +90,7 @@ export function retouchStrands({ data, info: { width: w, height: h } }) {
 }
 
 /** Removes the print from her tee and dyes the grey cotton black. */
-export function retouchTee({ data, info: { width: w, height: h } }) {
+export function retouchBody({ data, info: { width: w, height: h } }) {
   const copy = Buffer.from(data);
   for (let y = Math.round(0.44 * h); y < 0.65 * h; y++) {
     for (let x = Math.round(0.41 * w); x < 0.59 * w; x++) {
@@ -121,10 +115,6 @@ export function retouchTee({ data, info: { width: w, height: h } }) {
 const GONE = [[0.43, 0.35, 0.57, 0.73], [0.2, 0.085, 0.6, 0.235], [0, 0.35, 0.12, 0.535]], LOCKS = [[0.692, 0.02, 0.747, 0.6], [0.75, 0.02, 0.805, 0.6]], WISPS = [0.808, 0.08, 0.838, 0.58];
 const STRANDS = 16, STEPS = 22;
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-/** 1 at a point, fading out over the distances `s`. */
-const near = (p, [x, y, z], s) => Math.exp(-(((p.x - x) / s[0]) ** 2) - ((p.y - y) / s[1]) ** 2 - ((p.z - z) / s[2]) ** 2);
-
 /** Where a point of the face goes, in centimeters; she looks towards +z and her left is +x. */
 function sculpt(p) {
   const side = Math.sign(p.x), front = smooth(-1, 3, p.z), out = V(0, 0, 0);
@@ -148,11 +138,9 @@ function sculpt(p) {
   return out;
 }
 
-/** A curve through points, as positions at equal steps. */
-const curve = (points, steps) => new THREE.CatmullRomCurve3(points).getSpacedPoints(steps);
-
 /** Her new face, the forehead free of hair, and lengths that fall over both shoulders. */
-export function style({ rest, normals, uv, joints, weight, groups, ids, materials, bones, places }) {
+export function style({ rest, normals, uv, joints, weight, groups, welded, materials, bones, places }) {
+  const { ids } = welded, before = rest.slice();
   const at = (i) => V(0, 0, 0).fromArray(rest, i * 3), inUV = (i, box) => inBox(uv[i * 2], 1 - uv[i * 2 + 1], box);
   const corners = (part) => groups.filter((g) => materials[g.materialIndex] === part).flatMap((g) => Array.from({ length: g.count }, (_, i) => g.start + i));
   const head = corners('head'), strands = corners('opacity'), body = corners('body');
@@ -162,19 +150,7 @@ export function style({ rest, normals, uv, joints, weight, groups, ids, material
   const outer = new Set(head.filter((i) => !inner(i)).map((i) => ids[i]));
   for (const i of [...head.filter((i) => outer.has(ids[i])), ...strands]) { const p = at(i); p.add(sculpt(p)).toArray(rest, i * 3); }
 
-  // Slimmer arms, sleeves and watch included: everything that follows an arm moves towards its bones.
-  const bone = (name) => bones.indexOf(`Bip01_${name}`), line = new THREE.Line3();
-  for (const side of ['L', 'R']) {
-    const [shoulder, elbow, wrist] = ['UpperArm', 'Forearm', 'Hand'].map((n) => places[bone(`${side}_${n}`)]);
-    const arm = new Set(bones.flatMap((name, k) => (new RegExp(`^Bip01_${side}_(UpperArm|Forearm|UpArmTwist|ForeTwist|ForearmTwist)`).test(name) ? [k] : [])));
-    for (const i of body) {
-      let follows = 0;
-      for (let k = 0; k < 4; k++) if (arm.has(joints[i * 4 + k])) follows += weight[i * 4 + k];
-      if (!follows) continue;
-      const p = at(i), [a, b] = [line.set(shoulder, elbow).closestPointToPoint(p, true, V(0, 0, 0)), line.set(elbow, wrist).closestPointToPoint(p, true, V(0, 0, 0))];
-      p.lerp(a.distanceTo(p) < b.distanceTo(p) ? a : b, 0.1 * follows).toArray(rest, i * 3);
-    }
-  }
+  slimArms({ rest, joints, weight, bones, places }, body, 0.1);
 
   // Without the sweep across her forehead and the frizz at her neck.
   const kept = groups.flatMap(({ start, count, materialIndex }) => Array.from({ length: count / 3 }, (_, k) => ({ start: start + k * 3, count: 3, materialIndex })))
@@ -305,7 +281,7 @@ export function style({ rest, normals, uv, joints, weight, groups, ids, material
     [a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca].forEach(push);
   }
 
-  const join = (a, b) => { const all = new a.constructor(a.length + b.length); all.set(a); all.set(b, a.length); return all; };
+  followShape(normals, before, rest, welded);
   return {
     rest: join(rest, added.rest), normals: join(normals, added.normals), uv: join(uv, added.uv), joints: join(joints, added.joints), weight: join(weight, added.weight),
     groups: [...kept.filter((g) => materials[g.materialIndex] !== 'body'), { start: rest.length / 3, count: strandsEnd, materialIndex: materials.indexOf('opacity') },

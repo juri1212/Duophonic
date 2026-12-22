@@ -4,8 +4,9 @@ Credits for the Duophonic website
 The film is drawn live in your browser. The train, the landscape, the coach, the whale,
 the game on her display and the music were made for this page. These parts came from others:
 
-People      "Female_Adult_08" and "Male_Adult_08" from the Microsoft Rocketbox Avatar Library,
-            with retouched textures, reduced and converted to glTF. MIT License.
+People      "Female_Adult_08", "Male_Adult_06" and "Male_Adult_08" from the Microsoft Rocketbox
+            Avatar Library, reshaped, with new hair and retouched textures, reduced and converted
+            to glTF. MIT License.
             https://github.com/microsoft/Microsoft-Rocketbox
 Skies       "Kloppenheim 06 (Pure Sky)" and "Belfast Sunset (Pure Sky)" from Poly Haven. CC0.
             https://polyhaven.com
