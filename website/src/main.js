@@ -318,13 +318,17 @@ $('[data-replay]').addEventListener('click', () => {
   begin();
 });
 
+// Moving the mouse over the menu takes the mark back from the keyboard.
+$('.menu').addEventListener('pointermove', (event) => { if (event.target.closest('button')) $('.menu :focus-visible')?.blur(); });
+
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && film.mode !== 'hero') { toPage(); return; }
   if (film.mode === 'title' && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-    const items = [...document.querySelectorAll('.menu button')], at = items.indexOf(document.activeElement);
-    items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1) + (at < 0 && event.key === 'ArrowUp' ? 1 : 0)) % items.length].focus();
+    // Move on from the marked item: the focused one, else the hovered one, else the first.
+    const items = [...$('.menu').children], at = Math.max(0, items.indexOf($('.menu :focus-visible') ?? $('.menu button:hover')));
+    items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
     event.preventDefault();
-  } else if (film.mode === 'title' && event.key === 'Enter' && document.activeElement === document.body) begin();
+  } else if (film.mode === 'title' && event.key === 'Enter' && document.activeElement === document.body) $('.menu button:hover, .menu:not(:has(button:hover)) button:first-child').click();
   else if (film.mode === 'film' && event.key === 'Enter' && document.activeElement !== filmPanel.button && ui.panel.classList.contains('show')) filmPanel.set(true);
 });
 
