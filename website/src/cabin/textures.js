@@ -5,15 +5,14 @@ import { random } from '../world/land.js';
 function heightTexture(size, height, { strength = 2, repeat = 1, tone } = {}) {
   const h = new Float32Array(size * size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) h[y * size + x] = height(x, y, size);
-  const normal = new Uint8Array(size * size * 4), color = new Uint8Array(size * size * 4);
-  const at = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+  const normal = new Uint8Array(size * size * 4), color = tone && new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
+    const row = y * size, above = ((y + size - 1) % size) * size, below = ((y + 1) % size) * size;
     for (let x = 0; x < size; x++) {
-      const nx = (at(x - 1, y) - at(x + 1, y)) * strength, ny = (at(x, y - 1) - at(x, y + 1)) * strength;
-      const l = Math.hypot(nx, ny, 1), i = (y * size + x) * 4;
+      const nx = (h[row + ((x + size - 1) % size)] - h[row + ((x + 1) % size)]) * strength, ny = (h[above + x] - h[below + x]) * strength;
+      const l = Math.sqrt(nx * nx + ny * ny + 1), i = (row + x) * 4;
       normal[i] = (nx / l * 0.5 + 0.5) * 255; normal[i + 1] = (ny / l * 0.5 + 0.5) * 255; normal[i + 2] = (1 / l * 0.5 + 0.5) * 255; normal[i + 3] = 255;
-      const [r, g, b] = tone ? tone(at(x, y), x, y) : [255, 255, 255];
-      color[i] = r; color[i + 1] = g; color[i + 2] = b; color[i + 3] = 255;
+      if (tone) { const [r, g, b] = tone(h[row + x], x, y); color[i] = r; color[i + 1] = g; color[i + 2] = b; color[i + 3] = 255; }
     }
   }
   const make = (data, srgb) => {
@@ -41,12 +40,22 @@ export function weave() {
 }
 
 export function leather() {
-  const r = random(9), points = Array.from({ length: 420 }, () => [r() * 256, r() * 256]);
+  const r = random(9), cells = Array.from({ length: 256 }, () => []);
+  // Sorted into 16 by 16 cells, so that every pixel only looks at the points around it.
+  for (let i = 0; i < 420; i++) { const p = [r() * 256, r() * 256]; cells[(p[1] >> 4) * 16 + (p[0] >> 4)].push(p); }
+  const around = cells.map((_, i) => {
+    const list = [];
+    for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
+      const cx = (i % 16) + u, cy = (i >> 4) + v;
+      for (const [x, y] of cells[((cy + 16) % 16) * 16 + ((cx + 16) % 16)]) list.push(x + Math.floor(cx / 16) * 256, y + Math.floor(cy / 16) * 256);
+    }
+    return list;
+  });
   return heightTexture(256, (x, y) => {
+    const list = around[(y >> 4) * 16 + (x >> 4)];
     let a = 1e9, b = 1e9;
-    for (const [px, py] of points) {
-      const dx = Math.min(Math.abs(x - px), 256 - Math.abs(x - px)), dy = Math.min(Math.abs(y - py), 256 - Math.abs(y - py));
-      const d = dx * dx + dy * dy;
+    for (let i = 0; i < list.length; i += 2) {
+      const dx = x - list[i], dy = y - list[i + 1], d = dx * dx + dy * dy;
       if (d < a) { b = a; a = d; } else if (d < b) b = d;
     }
     return Math.min((Math.sqrt(b) - Math.sqrt(a)) / 5, 1);
