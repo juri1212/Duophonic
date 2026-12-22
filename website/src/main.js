@@ -1,7 +1,7 @@
 import '@fontsource-variable/unbounded/wght.css';
 import '@fontsource-variable/figtree/wght.css';
 import { Pace } from './film/pace.js';
-import { BEAT, END, FLIP, clamp, smooth } from './film/time.js';
+import { BEAT, BOARDING, END, FLIP, clamp, smooth } from './film/time.js';
 import { createPanel } from './panel.js';
 import { shapes } from './shapes/index.js';
 import { Sound } from './sound.js';
@@ -15,8 +15,9 @@ const sound = new Sound(base);
 const canvas = $('#film');
 
 // `t` counts seconds since the film started. It holds still in film time while the switch waits for someone.
-// `live`: the title moves; `ready`: so can everything else.
-const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, live: false, ready: false, waking: false, queued: null, link: null, paused: 0 };
+// `live`: the title moves; `ready`: so can everything else. `quick`: that won't take long after the title.
+// `held` and `back`: when the film stopped in front of a coach that wasn't there yet, and when it went on.
+const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, live: false, ready: false, quick: false, held: 0, back: -Infinity, waking: false, queued: null, link: null, paused: 0 };
 const seconds = () => performance.now() / 1000;
 /** The film takes over from a still of its first frame: it stands for a moment, then gathers speed. */
 const wake = (t) => { const over = 2.6, u = clamp((t - 0.45) / over); return over * (u ** 3 - u ** 4 / 2) + Math.max(0, t - 0.45 - over); };
@@ -38,36 +39,48 @@ function screen(name) {
 // Loading ---------------------------------------------------------------------------------------------------------
 
 let loading;
+/** Two steps: `live` as soon as the title moves, `whole` when the coach is there and the two of them sit in it. */
 function load() {
-  loading ??= (async () => {
-    const made = shapes();
-    const { Stage } = await import('./film/stage.js');
-    const stage = film.stage = new Stage(canvas);
-    canvas.addEventListener('webglcontextlost', () => fail('The graphics are gone.'));
-    fit();
-    const titled = stage.load(base, made, progress);
-    // The music waits until the pictures are through. On the page, only the switch for the sound asks for it.
-    stage.fetched.then(async () => { for (const pieces of [['intro', 'hold'], ['drop', 'page']]) if (film.mode !== 'hero') await sound.load(...pieces); }, () => {});
-    await titled;
-    if (!film.stage) return;
-    film.origin = seconds();
-    film.live = true;
-    // Graphics that were idle take a few frames to get up to speed.
-    let cost = Infinity;
-    for (let i = 0, now; i < 5 && cost > 5; i++) { now = stage.time(() => stage.render('title', 0, 0)); if (now > cost * 0.95) break; cost = now; }
-    pace.start(cost);
-    fit();
-    if (showing()) draw();
-    html.classList.add('film-ready');
-
-    await stage.whole;
-    if (!film.stage) return;
-    film.ready = true;
-    if (film.mode === 'hero') { film.hero = seconds(); film.waking = true; if (showing()) draw(); }
-    html.classList.add('film-whole');
-    progress(1);
-  })().catch(fail);
+  if (!loading) {
+    const live = title().catch(fail);
+    loading = { live, whole: live.then(coach).catch(fail) };
+  }
   return loading;
+}
+
+async function title() {
+  const from = seconds(), made = shapes();
+  const { Stage } = await import('./film/stage.js');
+  const stage = film.stage = new Stage(canvas);
+  canvas.addEventListener('webglcontextlost', () => fail('The graphics are gone.'));
+  fit();
+  // Whoever has pressed start already waits for the first bars, so they go before the two of them.
+  const between = () => { const opening = film.mode !== 'hero' && sound.load('opening'); return film.queued && !film.queued.muted && opening; };
+  const titled = stage.load(base, made, { onProgress: progress, between });
+  // The music waits until the pictures are through. On the page, only the switch for the sound asks for it.
+  stage.fetched.then(async () => { for (const pieces of [['intro', 'hold'], ['drop', 'page']]) if (film.mode !== 'hero') await sound.load(...pieces); }, () => {});
+  await titled;
+  if (!film.stage) return;
+  film.origin = seconds();
+  film.live = true;
+  // The coach takes about twice as long as the title. With room to spare, that has to fit into the film up to there.
+  film.quick = seconds() - from < BOARDING / 3;
+  // Graphics that were idle take a few frames to get up to speed.
+  let cost = Infinity;
+  for (let i = 0, now; i < 5 && cost > 5; i++) { now = stage.time(() => stage.render('title', 0, 0)); if (now > cost * 0.95) break; cost = now; }
+  pace.start(cost);
+  fit();
+  if (showing()) draw();
+  html.classList.add('film-ready');
+}
+
+async function coach() {
+  await film.stage?.whole;
+  if (!film.stage) return;
+  film.ready = true;
+  if (film.mode === 'hero') { film.hero = seconds(); film.waking = true; if (showing()) draw(); }
+  html.classList.add('film-whole');
+  progress(1);
 }
 
 function fail(error) {
@@ -91,15 +104,19 @@ async function begin({ muted = false } = {}) {
   progress();
   // Browsers want a click for this, so it can't wait for the scenery.
   setSound(!muted);
-  await Promise.all([load(), muted || sound.load('intro', 'hold')]);
-  if (film.queued !== wish || !film.ready) return;
+  const { live, whole } = load(), music = muted ? null : sound.load('intro', 'hold');
+  await live;
+  // The coach comes into view after twelve seconds. Usually it is there by then, so the film doesn't wait for it.
+  await Promise.all([film.quick || whole, muted || Promise.race([sound.load('opening'), music])]);
+  if (film.queued !== wish || !film.live) return;
   Object.assign(film, { mode: 'film', queued: null, waking: false, dropAt: Infinity, shared: false, solo: false, link: null });
   pace.forget();
   progress();
   hear();
   filmPanel.set(false, true);
-  if (!muted) sound.load('drop', 'page');
+  music?.then(() => { if (film.mode === 'film' && film.dropAt === Infinity) sound.join(); sound.load('drop', 'page'); });
   film.origin = seconds() + 0.12;
+  film.held = 0; film.back = -Infinity;
   follow();
   screen('film');
   window.scrollTo(0, 0);
@@ -107,11 +124,19 @@ async function begin({ muted = false } = {}) {
 
 /** Starts the soundtrack at the point where the film is now. */
 function follow() {
-  if (!sound.context || !sound.on) return;
+  if (!sound.context || !sound.on || film.held) return;
   const t = seconds() - film.origin;
   if (film.mode === 'film') sound.at(filmTime(t) + (t >= FLIP && t < film.dropAt ? t - FLIP : 0), t < film.dropAt);
   else if (film.mode === 'hero' && !sound.page) sound.rest();
   film.link = seconds() - sound.now;
+}
+
+/** On a connection that got slow, the coach may be late. Then picture and music fade out in front of it and wait. */
+function board() {
+  if (!film.ready && seconds() - film.origin >= BOARDING) {
+    if (!film.held) { film.held = seconds(); film.link = null; sound.stop(0.6); }
+    film.origin = seconds() - BOARDING;
+  } else if (film.held) { film.held = 0; film.back = seconds(); follow(); }
 }
 
 /** Nobody nods or sways. */
@@ -173,7 +198,7 @@ const handy = (width) => Math.min(1.08, (width - 36) / 320);
 
 function overlay(t, T) {
   const stage = film.stage, waiting = t < film.dropAt;
-  say(ui.caption, captions.find(([from, to]) => T > from && T < to)?.[2] ?? (waiting && T > 32.3 ? (matchMedia('(hover: none)').matches ? 'Tap the switch' : 'Flip the switch, or press Enter') : ''));
+  say(ui.caption, film.held ? 'One moment, your coach is still on its way.' : captions.find(([from, to]) => T > from && T < to)?.[2] ?? (waiting && T > 32.3 ? (matchMedia('(hover: none)').matches ? 'Tap the switch' : 'Flip the switch, or press Enter') : ''));
   say(ui.toast, T > FLIP + 0.25 && T < FLIP + 2.3 ? 'Player two has joined' : '');
 
   const her = stage.project(-0.33, 2.66, -0.55), him = stage.project(-0.33, 2.7, -1.04);
@@ -226,8 +251,8 @@ function hearing() {
 
 let last = 0, drawn = 0, seen = true;
 const pointer = [0, 0];
-/** Whether there is something to draw: before the coach is there, only the title. */
-const showing = () => film.stage && !document.hidden && (film.mode === 'title' ? film.live : film.ready && (film.mode === 'film' || seen));
+/** Whether there is something to draw: before the coach is there, only the title and the start of the film. */
+const showing = () => film.stage && !document.hidden && (film.mode === 'hero' ? film.ready && seen : film.live);
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -245,13 +270,15 @@ function frame(now) {
   if (!due) return;
   const since = now - drawn; drawn = now;
   if (film.mode === 'film') {
+    board();
     const T = filmTime(seconds() - film.origin);
     if (T >= END) { toPage(); film.hero = seconds() - (T - END); }
   }
   const { stage } = film, ease = 1 - 0.95 ** Math.min(6, since / 16.7);
   stage.pointer[0] += (pointer[0] - stage.pointer[0]) * ease;
   stage.pointer[1] += (pointer[1] - stage.pointer[1]) * ease;
-  if (!pace.drawn(since)) { draw(); return; }
+  // While the coach is put together, late frames say nothing about the graphics.
+  if (!film.ready || !pace.drawn(since)) { draw(); return; }
   const cost = Math.min(stage.time(draw), stage.time(draw));
   // On the page nothing more demanding follows.
   if (pace.timed(cost, film.mode === 'hero' ? undefined : stage.state.weight)) fit();
@@ -268,7 +295,7 @@ function draw() {
     stage.shift = room.map((v) => v * make);
     stage.near.amount = smooth(28.8, 31.2, T);
     stage.matte = ((2 * bars.offsetHeight) / innerHeight) * (1 - make);
-    const black = T < 0.8 ? 1 - T / 0.8 : 0;
+    const black = T < 0.8 ? 1 - T / 0.8 : film.held ? clamp((seconds() - film.held) / 0.5) : clamp(1 - (seconds() - film.back) / 0.5);
     // One short flash of teal as the sound arrives.
     const flash = T >= FLIP ? 0.55 * Math.exp(-(T - FLIP) * 9) : 0;
     const { screen } = stage.render('film', T, t < film.dropAt ? t : T, { groove: { her: (T > 14 ? 1 : 0.4) * (1 - make), him: smooth(FLIP + 0.6, FLIP + 2, T) * (1 - make) }, idle: 1 - make, fade: flash ? [0.5, 1, 0.96, flash] : [0.01, 0.03, 0.04, black] });
@@ -335,7 +362,7 @@ for (const button of document.querySelectorAll('[data-skip]')) button.addEventLi
 $('[data-replay]').addEventListener('click', () => {
   window.scrollTo(0, 0);
   sound.stop();
-  if (!film.ready) { screen('title'); film.mode = 'title'; film.origin = seconds(); }
+  if (!film.ready && !film.quick) { screen('title'); film.mode = 'title'; film.origin = seconds(); }
   begin();
 });
 
@@ -388,6 +415,6 @@ requestAnimationFrame(frame);
 
 if (params.has('t')) {
   // For checking single moments: ?t=25 starts there.
-  begin({ muted: true }).then(() => { film.origin = seconds() - Number(params.get('t')); });
+  load().whole.then(() => begin({ muted: true })).then(() => { film.origin = seconds() - Number(params.get('t')); });
 }
 if (import.meta.env.DEV) window.duophonic = { film, sound, pace, filmPanel, begin, toPage, seconds };

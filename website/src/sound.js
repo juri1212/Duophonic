@@ -12,7 +12,10 @@ export class Sound {
     this.loading = {};
   }
 
-  /** Fetches pieces of the soundtrack, each of them once: `intro`, `hold`, `drop`, `page`. A missing one stays silent. */
+  /**
+   * Fetches pieces of the soundtrack, each of them once: `intro`, `hold`, `drop`, `page`. A missing one stays silent.
+   * `opening` is a small file with the first seconds of `intro`, so that the film doesn't have to wait for all of it.
+   */
   load(...names) {
     return Promise.all(names.map((name) => (this.loading[name] ??= this.#fetch(name).catch((error) => { console.warn('Sound is not available.', error); }))));
   }
@@ -60,15 +63,16 @@ export class Sound {
     this.master?.gain.setTargetAtTime(on ? 0.9 : 0, this.context.currentTime, 0.05);
   }
 
-  #play(name, at, { loop = 0, offset = 0, fade = 0 } = {}) {
+  #play(name, at, { loop = 0, offset = 0, fade = 0, end = 0 } = {}) {
     const buffer = this.buffers[name];
-    if (!this.context || !buffer) return null;
+    if (!this.context || !buffer || offset >= buffer.duration) return null;
     const source = this.context.createBufferSource(), gain = this.context.createGain();
     source.buffer = buffer;
     source.connect(gain).connect(this.music);
     if (loop) { source.loop = true; source.loopStart = PAD; source.loopEnd = PAD + loop; }
     gain.gain.setValueAtTime(fade ? 0 : 1, at);
     if (fade) gain.gain.linearRampToValueAtTime(1, at + fade);
+    if (end) { gain.gain.setValueAtTime(1, Math.max(at, end - 0.6)); gain.gain.linearRampToValueAtTime(0, end); }
     // The loops begin a quarter of a second before their first beat.
     source.start(at, loop ? 0.25 + offset : offset);
     const voice = { stop: (when, over = 0.4) => { gain.gain.cancelScheduledValues(when); gain.gain.setValueAtTime(1, when); gain.gain.linearRampToValueAtTime(0, when + over); source.stop(when + over + 0.05); } };
@@ -80,13 +84,27 @@ export class Sound {
   at(t, waiting) {
     this.stop(0.05);
     const now = this.now + (t < 0 ? -t : 0.02), from = Math.max(0, t);
-    if (waiting) {
+    if (waiting && !this.has('intro', 'hold')) {
+      // Fades out at its end, in case the rest is late.
+      this.partly = { since: now - from, opening: this.#play('opening', now, { offset: from, end: now - from + this.buffers.opening?.duration }) };
+    } else if (waiting) {
       if (from < FLIP) this.intro = this.#play('intro', now, { offset: from });
       this.bridge = this.#play('hold', now + Math.max(0, FLIP - from), { loop: HOLD, offset: Math.max(0, from - FLIP) % HOLD });
     } else {
       if (from < FLIP + DROP) this.#play('drop', now, { offset: from - FLIP });
       this.page = this.#play('page', now + Math.max(0, FLIP + DROP - from), { loop: 8 * 2.4 });
     }
+  }
+
+  /** Once `intro` and `hold` are here, they take over from the opening. Both consist of the same samples, so nobody hears it. */
+  join() {
+    if (!this.partly) return;
+    const { since, opening } = this.partly, now = Math.max(since, this.now + 0.05), from = now - since;
+    const left = opening ? this.buffers.opening.duration - from : 0, fade = left > 0.8 ? 0.1 : 0.8;
+    this.partly = null;
+    if (left > 0.8) opening.stop(now, fade);
+    if (from < FLIP) this.intro = this.#play('intro', now, { offset: from, fade });
+    this.bridge = this.#play('hold', now + Math.max(0, FLIP - from), { loop: HOLD, offset: Math.max(0, from - FLIP) % HOLD });
   }
 
   drop(at) {
@@ -107,7 +125,7 @@ export class Sound {
     const at = this.context?.currentTime ?? 0;
     for (const voice of this.playing ?? []) { try { voice.stop(at, over); } catch { /* It had not started. */ } }
     this.playing = [];
-    this.page = null;
+    this.page = this.partly = null;
   }
 
   /** Volumes for the left and the right ear, both with the full music; `null` goes back to stereo. `ease` is in seconds. */
