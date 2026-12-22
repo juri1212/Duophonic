@@ -229,7 +229,7 @@ export class Stage {
     this.track.update(travel);
     this.train.open = !!state.open;
     this.train.group.visible = !!state.train;
-    this.train.beams.forEach((beam) => { beam.material.opacity = lerp(0.75, 1, Math.min(1, tod)); });
+    this.train.dazzle(this.camera.position, lerp(0.28, 1, Math.min(1, tod)));
     this.whale.group.visible = whale.visible;
     this.whale.uniforms.uClock.value = clock;
     this.whale.uniforms.uPulse.value = Math.exp(-(clock / BEAT % 2) * 1.6) * 0.6;
