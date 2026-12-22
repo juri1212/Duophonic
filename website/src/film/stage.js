@@ -25,6 +25,8 @@ const byTime = (tod, values) => {
 };
 /** Lets the page breathe between two pieces of work. */
 const pause = () => new Promise((resolve) => { setTimeout(resolve); });
+/** The same for many small pieces: only once they add up to a good part of a frame. */
+const breathe = () => { let from = performance.now(); return async () => { if (performance.now() - from > 6) { await pause(); from = performance.now(); } }; };
 const wobble = (t, seed) => Math.sin(t * 1.7 + seed) * 0.5 + Math.sin(t * 2.9 + seed * 2.3) * 0.3 + Math.sin(t * 5.3 + seed * 1.7) * 0.2;
 
 export class Stage {
@@ -58,9 +60,10 @@ export class Stage {
 
   /**
    * Loads what the title shows: the world outside. The coach and the two of them follow behind it: `fetched` tells when
-   * they are here, `whole` when they can be shown. `shapes` come from shapes/index.js, `onProgress` covers everything.
+   * they are here, `whole` when they can be shown. `shapes` come from shapes/index.js, `onProgress` covers everything, and
+   * `between` can fetch something before the two of them, who are large.
    */
-  async load(base, shapes, onProgress = () => {}) {
+  async load(base, shapes, { onProgress = () => {}, between = () => {} } = {}) {
     let done = 0;
     const step = () => onProgress(++done / 9);
     const count = async (promise) => { const result = await promise; step(); return result; };
@@ -68,7 +71,7 @@ export class Stage {
     // The lettering on the train and on her display is drawn with these.
     const fonts = Promise.all(['Unbounded', 'Figtree'].map((name) => document.fonts.load(`600 20px "${name} Variable"`)));
     const small = Math.min(this.canvas.width, this.canvas.height) < 900;
-    this.fetched = golden.then(() => Promise.all([loadCharacters(base, { small, onProgress: step }), count(loadSky(base, 'dusk'))]));
+    this.fetched = golden.then(between).then(() => Promise.all([loadCharacters(base, { small, onProgress: step }), count(loadSky(base, 'dusk'))]));
     this.fetched.catch(() => {});
     const coach = this.#outside(shapes.outside, golden, fonts).then(async () => { step(); await this.#coach(shapes.coach, step); });
     // The coach is put together while the two of them are still on their way.
@@ -154,7 +157,12 @@ export class Stage {
     scene.environment = this.environments[0];
     this.whale = new Whale(whale);
     this.whale.group.traverse((o) => { o.renderOrder = 1; });
-    await Promise.all([this.#compile(indoor, post.main, scene), this.#compile(this.whale.group, post.main, scene), this.#compile(this.game.scene, this.game.target), this.#compile(this.game.hud, this.game.target), this.#compile(post.inside, post.main)]);
+    const compiling = [], rest = breathe();
+    for (const [what, target, place] of [
+      ...[...this.cabin.group.children, this.laptop.group, this.whale.group].map((o) => [o, post.main, scene]),
+      [this.game.scene, this.game.target], [this.game.hud, this.game.target], ...post.inside.map((material) => [[material], post.main]),
+    ]) { compiling.push(this.#compile(what, target, place)); await rest(); }
+    await Promise.all(compiling);
     this.outdoor.add(this.whale.group);
     this.#fit();
     step();
@@ -170,8 +178,9 @@ export class Stage {
     him.wear(earbuds({ x: 0.0735, y: 1.6575, z: 0.0165 }));
     const people = new THREE.Group();
     people.add(her.root, him.root);
-    await this.#compile(people, post.main, scene);
+    for (const one of [her.root, him.root]) await this.#compile(one, post.main, scene);
     indoor.add(people);
+    await this.#introduce(indoor);
     scene.add(indoor);
     for (const t of [13.9, 25, 32, 38]) { this.#rehearse('film', t); await pause(); }
   }
@@ -185,6 +194,36 @@ export class Stage {
     const compiled = renderer.compileAsync(object, camera, scene);
     renderer.setRenderTarget(null);
     await compiled;
+  }
+
+  /**
+   * With its first picture, an object brings its textures, its shape and its shader for shadows to the graphics. All of the
+   * coach at once would stop the film that is already running, so this draws a few objects at a time, unseen.
+   */
+  async #introduce(group) {
+    const { scene, renderer, post } = this, camera = this.camera.clone(), meshes = [], textures = new Set(), rest = breathe();
+    const lights = scene.children.filter((o) => o.isLight);
+    group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    for (const { material } of meshes) for (const value of Object.values(material)) if (value?.isTexture && value.image?.width) textures.add(value);
+    for (const texture of textures) { renderer.initTexture(texture); await rest(); }
+    // What a camera sees is decided by layers. The lights have to be in it, or the shaders would be different ones.
+    camera.layers.set(1);
+    for (const light of lights) light.layers.enable(1);
+    for (let i = 0; i < meshes.length; i += 3) {
+      const few = meshes.slice(i, i + 3), culled = few.map((mesh) => mesh.frustumCulled);
+      for (const mesh of few) { mesh.layers.enable(1); mesh.frustumCulled = false; }
+      // The film, which is still outside, keeps it hidden.
+      group.visible = true;
+      scene.add(group);
+      renderer.setRenderTarget(post.main);
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      scene.remove(group);
+      few.forEach((mesh, k) => { mesh.layers.disable(1); mesh.frustumCulled = culled[k]; });
+      await rest();
+    }
+    for (const light of lights) light.layers.disable(1);
   }
 
   /** Draws a moment without showing it. */

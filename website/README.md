@@ -36,10 +36,11 @@ npm run preview   # serves dist/
 
 ## Loading and speed
 
-- The film loads in two steps. The world outside comes first, and the title moves as soon as it is there. The coach and the two of them follow while the title is on; only then can the film start. The music comes last.
+- The film loads in two steps. The world outside comes first: as soon as it is there, the title moves and the film can start. The coach and the two of them follow, and are needed when the camera reaches the train after twelve seconds (`BOARDING`). If they are late, the film fades out and waits; if the title already took long, it doesn't start before everything is there. The music comes last, except for its first seconds (`opening.m4a`), which are a copy of the start of `intro.m4a` that the film can start with.
 - The canvas has up to two pixels for each one of the page. `pace.js` decides how many of them the scene is drawn with: it times a frame at the start and again when frames are late, so that a phone in power-saving mode, which shows 30 frames per second at most, keeps its sharp picture. On weak graphics it halves the frame rate before the picture gets soft.
 - Nothing of the landscape or the coach is loaded: their shapes and surfaces are worked out in a worker (`src/shapes`), so the page stays free to react and to draw the title. `scenery.js`, `interior.js` and the other files it uses must not touch the page or WebGL. The coach is put together while the two of them are still being downloaded.
 - Phones get smaller textures of the two of them (`public/models/small`).
+- The film may be running while the coach is put together, so nothing there may take long at once: `#introduce` in `stage.js` hands the coach to the graphics a few objects at a time.
 - Shaders are compiled side by side and before they are needed. Three.js makes all of them anew when the number of lights changes, so every light is in the scene from the start.
 
 ## Assets

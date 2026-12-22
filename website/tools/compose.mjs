@@ -427,6 +427,8 @@ for (const [name, render] of Object.entries(sections)) {
   head.writeUInt32LE(SR, 24); head.writeUInt32LE(SR * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
   writeFileSync(join(work, `${name}.wav`), Buffer.concat([head, pcm]));
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', join(work, `${name}.wav`), '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', `${root}public/audio/${name}.m4a`]);
+  // The start of the same file, not encoded again: the film switches from one to the other while they play.
+  if (name === 'intro') execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', `${root}public/audio/intro.m4a`, '-t', '7.8', '-c', 'copy', '-movflags', '+faststart', `${root}public/audio/opening.m4a`]);
   console.log(name, `${(bus.l.length / SR).toFixed(2)} s`, `peak ${peak.toFixed(2)}`);
 }
 rmSync(work, { recursive: true });
