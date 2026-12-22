@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { noiseGLSL } from '../world/sky.js';
+import { noiseGLSL, noiseUniforms } from '../world/sky.js';
 import { Whale } from '../world/whale.js';
 
 const W = 1176, H = 760;
@@ -44,7 +44,7 @@ export class Game {
           }
           gl_FragColor = vec4(c, 1.);
         }`,
-      uniforms: { uClock: this.clock }, side: THREE.BackSide, depthWrite: false,
+      uniforms: { ...noiseUniforms, uClock: this.clock }, side: THREE.BackSide, depthWrite: false,
     }));
     this.whale = new Whale({ plankton: 500 });
     this.whale.group.scale.setScalar(10);
@@ -75,6 +75,13 @@ export class Game {
     this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.open = false;
     this.draw(false);
+  }
+
+  /** The display is at most about as wide as the picture, so it needs no more detail than that. */
+  resize(width) {
+    const w = Math.min(W, Math.max(480, Math.round(width * 1.2 / 8) * 8));
+    this.target.setSize(w, Math.round(w * H / W));
+    this.whale.pointScale.value = 950 * w / W;
   }
 
   /** Menu bar and score; `open` highlights the app's icon while its panel is showing. */

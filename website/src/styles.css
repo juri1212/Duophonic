@@ -70,7 +70,7 @@ ol, ul { list-style: none; padding: 0; }
 /* The vignette that post.js gives the live picture. */
 .poster::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, transparent 40cqh, rgb(0 0 0 / .03) 55cqh, rgb(0 0 0 / .065) 65cqh, rgb(0 0 0 / .125) 75cqh, rgb(0 0 0 / .2) 85cqh, rgb(0 0 0 / .285) 95cqh, rgb(0 0 0 / .355) 105cqh, rgb(0 0 0 / .39) 115cqh); }
 #film { opacity: 0; transition: opacity .4s; }
-.film-ready #film { opacity: 1; }
+.film-whole #film, .at-title.film-ready #film { opacity: 1; }
 .no-film #film, .no-film [data-replay] { display: none; }
 .scrim { opacity: 0; transition: opacity 1.4s; pointer-events: none; }
 .at-page .scrim { opacity: 1; background: linear-gradient(90deg, rgb(4 16 21 / .86), rgb(4 16 21 / .5) 36%, transparent 62%), linear-gradient(0deg, var(--night), transparent 22%), linear-gradient(180deg, rgb(4 16 21 / .6), transparent 16%); }

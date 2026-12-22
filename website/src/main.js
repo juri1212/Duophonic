@@ -1,5 +1,6 @@
 import '@fontsource-variable/unbounded/wght.css';
 import '@fontsource-variable/figtree/wght.css';
+import { Pace } from './film/pace.js';
 import { BEAT, END, FLIP, clamp, smooth } from './film/time.js';
 import { createPanel } from './panel.js';
 import { Sound } from './sound.js';
@@ -13,7 +14,8 @@ const sound = new Sound(base);
 const canvas = $('#film');
 
 // `t` counts seconds since the film started. It holds still in film time while the switch waits for someone.
-const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, ready: false, waking: false, queued: null, link: null, paused: 0 };
+// `live`: the title moves; `ready`: so can everything else.
+const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, live: false, ready: false, waking: false, queued: null, link: null, paused: 0 };
 const seconds = () => performance.now() / 1000;
 /** The film takes over from a still of its first frame: it stands for a moment, then gathers speed. */
 const wake = (t) => { const over = 2.6, u = clamp((t - 0.45) / over); return over * (u ** 3 - u ** 4 / 2) + Math.max(0, t - 0.45 - over); };
@@ -38,43 +40,63 @@ let loading;
 function load() {
   loading ??= (async () => {
     const { Stage } = await import('./film/stage.js');
-    const stage = new Stage(canvas);
-    film.stage = stage;
+    const stage = film.stage = new Stage(canvas);
+    canvas.addEventListener('webglcontextlost', () => fail('The graphics are gone.'));
     fit();
-    await stage.load(base, (part) => progress(part * 0.92));
-    progress(1);
-    film.origin = film.hero = seconds();
-    film.ready = film.waking = true;
+    const titled = stage.load(base, progress);
+    // The music waits until the pictures are through. On the page, only the switch for the sound asks for it.
+    stage.fetched.then(async () => { for (const pieces of [['intro', 'hold'], ['drop', 'page']]) if (film.mode !== 'hero') await sound.load(...pieces); }, () => {});
+    await titled;
+    if (!film.stage) return;
+    film.origin = seconds();
+    film.live = true;
+    // Graphics that were idle take a few frames to get up to speed.
+    let cost = Infinity;
+    for (let i = 0, now; i < 5 && cost > 5; i++) { now = stage.time(() => stage.render('title', 0, 0)); if (now > cost * 0.95) break; cost = now; }
+    pace.start(cost);
+    fit();
+    if (showing()) draw();
     html.classList.add('film-ready');
-    if (film.queued) begin(film.queued);
-  })().catch((error) => {
-    console.warn('The film can’t play here.', error);
-    html.classList.add('no-film');
-    film.stage = null;
-    if (film.mode === 'title') toPage();
-  });
+
+    await stage.whole;
+    if (!film.stage) return;
+    film.ready = true;
+    if (film.mode === 'hero') { film.hero = seconds(); film.waking = true; if (showing()) draw(); }
+    html.classList.add('film-whole');
+    progress(1);
+  })().catch(fail);
   return loading;
 }
 
-function progress(part) {
+function fail(error) {
+  console.warn('The film can’t play here.', error);
+  html.classList.add('no-film');
+  Object.assign(film, { stage: null, live: false, ready: false });
+  if (film.mode !== 'hero') toPage();
+}
+
+let loaded = 0;
+function progress(part = loaded) {
+  loaded = part;
   html.style.setProperty('--progress', part);
-  const label = $('[data-loading]');
-  label.textContent = part < 1 ? `Loading the scenery, ${Math.round(part * 100)}%` : 'Best with headphones on';
+  $('[data-loading]').textContent = film.queued ? 'Starting as soon as the scenery is here' : part < 1 ? `Loading the scenery, ${Math.round(part * 100)}%` : 'Best with headphones on';
 }
 
 // The film --------------------------------------------------------------------------------------------------------
 
-function begin({ muted = false } = {}) {
-  if (!film.ready) {
-    film.queued = { muted };
-    $('[data-loading]').textContent = 'Starting as soon as the scenery is here';
-    return;
-  }
-  film.queued = null;
-  Object.assign(film, { mode: 'film', waking: false, dropAt: Infinity, shared: false, solo: false, link: null });
+async function begin({ muted = false } = {}) {
+  const wish = film.queued = { muted };
+  progress();
+  // Browsers want a click for this, so it can't wait for the scenery.
+  setSound(!muted);
+  await Promise.all([load(), muted || sound.load('intro', 'hold')]);
+  if (film.queued !== wish || !film.ready) return;
+  Object.assign(film, { mode: 'film', queued: null, waking: false, dropAt: Infinity, shared: false, solo: false, link: null });
+  pace.forget();
+  progress();
   hear();
   filmPanel.set(false, true);
-  if (!muted) setSound(true); else setSound(false);
+  if (!muted) sound.load('drop', 'page');
   film.origin = seconds() + 0.12;
   follow();
   screen('film');
@@ -100,15 +122,21 @@ function flip() {
   // His ear opens at once; the music answers on the next beat.
   film.shared = true; film.solo = false; hear();
   film.dropAt = Math.ceil((t + 0.03) / BEAT) * BEAT;
-  if (sound.context && sound.on) sound.drop(sound.now + film.dropAt - t);
+  if (sound.context && sound.on) {
+    if (sound.has('drop', 'page')) sound.drop(sound.now + film.dropAt - t); else sound.load('drop', 'page').then(follow);
+  }
   sound.tick(true);
 }
 
 function toPage() {
   const fromFilm = film.mode === 'film';
   Object.assign(film, { mode: 'hero', waking: false, hero: seconds(), queued: null, solo: false });
+  pace.forget();
   hear();
-  if (sound.context && sound.on && !(fromFilm && sound.page && filmTime(seconds() - film.origin) >= END)) sound.rest(1.2);
+  if (sound.context && sound.on && !(fromFilm && sound.page && filmTime(seconds() - film.origin) >= END)) {
+    sound.rest(1.2);
+    if (!sound.page) sound.load('page').then(follow);
+  }
   screen('page');
   // Leave the focus where the page starts for keyboards and screen readers.
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
@@ -180,12 +208,12 @@ function overlay(t, T) {
   } else { ui.panel.classList.remove('show'); ui.cursor.classList.remove('show'); }
 }
 
+const pace = new Pace();
 function fit() {
-  const { stage } = film;
-  if (!stage) return;
-  const box = canvas.getBoundingClientRect();
-  if (!box.width) return;
-  stage.resize(box.width, box.height, ratio);
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!film.stage || !width) return;
+  pace.fit(width, height);
+  film.stage.resize(width, height, pace.most, pace.detail);
 }
 
 /**
@@ -200,17 +228,17 @@ function hearing() {
   return { now: now + Math.min(since, 0.3), stalled: since > 0.3 };
 }
 
-// Start with what the display asks for, then settle on what the graphics can do.
-let ratio = Math.min(devicePixelRatio, 1.6) * (Math.min(innerWidth, innerHeight) < 600 ? 0.85 : 1);
-let slow = 0, frames = 0, strikes = 0, last = 0, seen = true;
+let last = 0, drawn = 0, seen = true;
 const pointer = [0, 0];
+/** Whether there is something to draw: before the coach is there, only the title. */
+const showing = () => film.stage && !document.hidden && (film.mode === 'title' ? film.live : film.ready && (film.mode === 'film' || seen));
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const delta = now - last; last = now;
+  const delta = now - last, live = showing(); last = now;
   voices.frame(now / 1000);
-  const { stage } = film;
-  if (!film.ready || !stage || document.hidden) return;
+  const due = pace.tick(delta, live);
+  if (!live) return;
 
   // The soundtrack keeps the time: when it stalls, the film waits.
   if (film.mode === 'film' && film.link !== null && sound.context) {
@@ -218,28 +246,28 @@ function frame(now) {
     const step = heard.stalled || Math.abs(drift) > 0.05 ? drift : drift * 0.02;
     film.origin += step; film.link += step;
   }
-  if (film.mode === 'hero' && !seen) return;
-
-  if (delta < 100) {
-    frames++; slow += delta;
-    if (frames === 24) {
-      const average = slow / frames; frames = slow = 0;
-      const least = Math.min(0.62, devicePixelRatio);
-      // A single hiccup doesn't count.
-      strikes = average > 21 ? strikes + 1 : 0;
-      if (strikes > 1 && ratio > least) { ratio = Math.max(least, ratio * (average > 34 ? 0.72 : 0.86)); fit(); }
-    }
+  if (!due) return;
+  const since = now - drawn; drawn = now;
+  if (film.mode === 'film') {
+    const T = filmTime(seconds() - film.origin);
+    if (T >= END) { toPage(); film.hero = seconds() - (T - END); }
   }
+  const { stage } = film, ease = 1 - 0.95 ** Math.min(6, since / 16.7);
+  stage.pointer[0] += (pointer[0] - stage.pointer[0]) * ease;
+  stage.pointer[1] += (pointer[1] - stage.pointer[1]) * ease;
+  if (!pace.drawn(since)) { draw(); return; }
+  const cost = Math.min(stage.time(draw), stage.time(draw));
+  // On the page nothing more demanding follows.
+  if (pace.timed(cost, film.mode === 'hero' ? undefined : stage.state.weight)) fit();
+}
 
-  stage.pointer[0] += (pointer[0] - stage.pointer[0]) * 0.05;
-  stage.pointer[1] += (pointer[1] - stage.pointer[1]) * 0.05;
-  const wide = stage.aspect > 1.1, room = wide ? [0.2, 0.03] : [0, 0.3];
+function draw() {
+  const { stage } = film, wide = stage.aspect > 1.1, room = wide ? [0.2, 0.03] : [0, 0.3];
   if (film.mode === 'title') {
     stage.shift = wide ? [0.1, -0.2] : [-0.16, -0.2]; stage.matte = 0;
     stage.render('title', 0, wake(seconds() - film.origin));
   } else if (film.mode === 'film') {
     const t = Math.max(0, seconds() - film.origin), T = filmTime(t);
-    if (T >= END) { toPage(); film.hero = seconds() - (T - END); return; }
     const make = smooth(49.8, 52.6, T);
     // On a phone the display moves aside, so that the panel fits next to it.
     const aside = !wide ? [0, -0.17] : innerHeight < 560 ? [-0.16, 0] : null;
@@ -262,7 +290,6 @@ function frame(now) {
 // Sound -----------------------------------------------------------------------------------------------------------
 
 function setSound(on) {
-  if (on) sound.load();
   sound.set(on);
   hear();
   const button = $('[data-sound]');
@@ -275,7 +302,7 @@ function setSound(on) {
 function toggleSound() {
   const on = !(sound.on && sound.context);
   setSound(on);
-  if (on) sound.load().then(follow);
+  if (on) sound.load(...(film.mode === 'film' ? ['intro', 'hold', 'drop', 'page'] : ['page'])).then(follow);
 }
 
 $('[data-sound]').addEventListener('click', toggleSound);
@@ -314,7 +341,6 @@ $('[data-replay]').addEventListener('click', () => {
   window.scrollTo(0, 0);
   sound.stop();
   if (!film.ready) { screen('title'); film.mode = 'title'; film.origin = seconds(); }
-  load();
   begin();
 });
 
@@ -333,7 +359,8 @@ document.addEventListener('keydown', (event) => {
 });
 
 addEventListener('pointermove', (event) => { pointer[0] = event.clientX / innerWidth - 0.5; pointer[1] = event.clientY / innerHeight - 0.5; }, { passive: true });
-new ResizeObserver(fit).observe(canvas);
+// A new size empties the canvas, so it is filled again before anybody sees that.
+new ResizeObserver(() => { fit(); if (showing()) draw(); }).observe(canvas);
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { film.paused = seconds(); film.silent = !sound.running; sound.context?.suspend(); return; }
@@ -357,16 +384,15 @@ film.origin = seconds();
 if (html.classList.contains('at-page')) {
   film.mode = 'hero'; film.hero = seconds();
   screen('page');
-  if (!calm) requestIdleCallback?.(load) ?? setTimeout(load, 800);
+  if (!calm && !navigator.connection?.saveData) (window.requestIdleCallback ?? setTimeout)(load);
 } else {
   screen('title');
   load();
-  sound.load();
 }
 requestAnimationFrame(frame);
 
 if (params.has('t')) {
   // For checking single moments: ?t=25 starts there.
-  load().then(() => { begin({ muted: true }); film.origin = seconds() - Number(params.get('t')); });
+  begin({ muted: true }).then(() => { film.origin = seconds() - Number(params.get('t')); });
 }
-if (import.meta.env.DEV) window.duophonic = { film, sound, filmPanel, begin, toPage, seconds, get ratio() { return ratio; } };
+if (import.meta.env.DEV) window.duophonic = { film, sound, pace, filmPanel, begin, toPage, seconds };

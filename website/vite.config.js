@@ -31,8 +31,24 @@ function downloadLinks() {
   };
 }
 
+/** Lets the page fetch the film's code and its first sky right away. */
+function firstNeeds() {
+  return {
+    name: 'first-needs',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, { bundle }) => {
+        const code = Object.values(bundle ?? {}).find(({ type, name }) => type === 'chunk' && name === 'stage');
+        const links = [{ rel: 'preload', as: 'fetch', href: './sky/golden.avif' }];
+        if (code) links.push({ rel: 'modulepreload', href: `./${code.fileName}` });
+        return html.replace('%FIRST%', JSON.stringify(links));
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  plugins: [downloadLinks()],
+  plugins: [downloadLinks(), firstNeeds()],
 });

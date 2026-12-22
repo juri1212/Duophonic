@@ -24,7 +24,14 @@
   <link rel="preload" as="image" href="./images/title-tall.webp" media="(max-aspect-ratio: 11/10)" fetchpriority="high">
   <link rel="stylesheet" href="/src/styles.css">
   <script type="module" src="/src/main.js"></script>
-  <script>document.documentElement.classList.add(location.hash.length > 1 || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'at-page' : 'at-title');</script>
+  <script>
+    if (location.hash.length > 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('at-page');
+    else {
+      document.documentElement.classList.add('at-title');
+      // What the film needs first, without waiting for the script that asks for it.
+      for (const link of %FIRST%) document.head.append(Object.assign(document.createElement('link'), { crossOrigin: '', fetchPriority: 'low' }, link));
+    }
+  </script>
   <noscript><style>
     .title, .stage-ui, .sound, .poster-title, .try, [data-replay] { display: none !important }
     .poster-hero { opacity: 1 !important }

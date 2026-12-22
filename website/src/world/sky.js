@@ -1,11 +1,37 @@
 import * as THREE from 'three';
+import { loadPicture } from '../picture.js';
+
+/**
+ * Random values for `vnoise`. Green repeats red, shifted by the step from one layer of the noise to the next, so that a
+ * single filtered read returns both layers. That is what makes noise affordable on phones.
+ */
+function noiseTexture() {
+  const size = 256, data = new Uint8Array(size * size * 2);
+  let a = 9;
+  for (let i = 0; i < size * size; i++) {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    data[i * 2] = (t ^ (t >>> 14)) >>> 24;
+  }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) data[(y * size + x) * 2 + 1] = data[(((y + 17) % size) * size + ((x + 37) % size)) * 2];
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Whoever uses `noiseGLSL` needs these as well. */
+export const noiseUniforms = { tNoise: { value: noiseTexture() } };
 
 export const noiseGLSL = /* glsl */ `
+uniform sampler2D tNoise;
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vnoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * f * (f * (f * 6. - 15.) + 10.);
-  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  vec2 n = textureLod(tNoise, (i.xy + i.z * vec2(37., 17.) + f.xy + .5) / 256., 0.).rg;
+  return mix(n.x, n.y, f.z);
 }
 float fbm(vec3 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
 `;
@@ -16,6 +42,7 @@ const azimuth = Math.atan2(sunDir.z, sunDir.x) / (Math.PI * 2);
 
 /** `uTod` runs from 0 (golden hour) over 1 (dusk) to 2 (night). */
 export const skyUniforms = {
+  ...noiseUniforms,
   tGolden: { value: null }, tDusk: { value: null }, uTurn: { value: new THREE.Vector2(0.6 - azimuth, 0.672 - azimuth) },
   uTod: { value: 0 }, uSunDir: { value: sunDir }, uSunCol: { value: new THREE.Color() }, uClock: { value: 0 }, uAurora: { value: 0 }, uGain: { value: 1 },
 };
@@ -41,18 +68,11 @@ vec3 skyColor(vec3 d, float lod) {
 vec3 hazeColor(vec3 v) { return skyColor(normalize(vec3(v.x, .035, v.z)), 4.5); }
 `;
 
-export async function loadSkies(base, onProgress) {
-  const loader = new THREE.TextureLoader();
-  await Promise.all([['tGolden', 'golden'], ['tDusk', 'dusk']].map(async ([slot, name]) => {
-    const texture = await loader.loadAsync(`${base}sky/${name}.webp`);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.flipY = false;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
-    skyUniforms[slot].value = texture;
-    onProgress?.();
-  }));
+/** The sky of a time of day, 'golden' or 'dusk'. The film begins in the golden hour, so dusk can come later. */
+export async function loadSky(base, name) {
+  const texture = await loadPicture(`${base}sky/${name}.avif`, { repeat: true });
+  skyUniforms[name === 'golden' ? 'tGolden' : 'tDusk'].value = texture;
+  return texture;
 }
 
 export function createSky() {

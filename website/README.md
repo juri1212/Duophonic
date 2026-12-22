@@ -26,13 +26,19 @@ npm run preview   # serves dist/
 | `src/film/time.js` | Tempo and length of the parts, shared by the picture and the sound |
 | `src/film/film.js` | The script: shots, camera, acting, the whale's path |
 | `src/film/stage.js` | Light, characters and rendering for a given moment |
+| `src/film/pace.js` | How sharp the film is drawn, and how often |
 | `src/film/game.js` | *Nightwhale*, the game on her display |
 | `src/world/`, `src/cabin/` | Landscape, train, whale; coach and props |
 | `src/post.js` | Depth of field, bloom, grading |
 | `src/sound.js` | The four pieces of music, and one volume per ear in "Try it" |
 | `tools/` | Scripts that made the characters, skies, music and stills |
 
-The resolution of the film adapts to the graphics hardware while it plays.
+## Loading and speed
+
+- The film loads in two steps. The world outside comes first, and the title moves as soon as it is there. The coach and the two of them follow while the title is on; only then can the film start. The music comes last.
+- The canvas has up to two pixels for each one of the page. `pace.js` decides how many of them the scene is drawn with: it times a frame at the start and again when frames are late, so that a phone in power-saving mode, which shows 30 frames per second at most, keeps its sharp picture. On weak graphics it halves the frame rate before the picture gets soft.
+- Phones get smaller textures of the two of them (`public/models/small`).
+- Shaders are compiled side by side and before they are needed. Three.js makes all of them anew when the number of lights changes, so every light is in the scene from the start.
 
 ## Assets
 

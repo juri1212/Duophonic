@@ -1,4 +1,4 @@
-// Prepares the two sky panoramas (public/sky/*.webp) from Poly Haven captures (CC0).
+// Prepares the two sky panoramas (public/sky/*.avif) from Poly Haven captures (CC0).
 //
 //   node tools/build-skies.mjs
 //
@@ -19,11 +19,11 @@ for (const [name, id] of Object.entries(skies)) {
     writeFileSync(file, Buffer.from(await response.arrayBuffer()));
   }
   mkdirSync(`${root}public/sky`, { recursive: true });
-  const out = `${root}public/sky/${name}.webp`;
+  const out = `${root}public/sky/${name}.avif`;
   await sharp(file, { limitInputPixels: false })
     .extract({ left: 0, top: 0, width: 8192, height: 2048 })
     .resize(4096, 1024, { fit: 'fill' })
-    .webp({ quality: 93, effort: 6 })
+    .avif({ quality: 72, effort: 6, chromaSubsampling: '4:4:4' })
     .toFile(out);
   console.log(name, `${Math.round(readFileSync(out).length / 1024)} KB`);
 }

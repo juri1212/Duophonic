@@ -1,16 +1,17 @@
-// Builds the two passengers (public/models/*.glb) from Microsoft Rocketbox avatars (MIT license).
+// Builds the two passengers (public/models/*) from Microsoft Rocketbox avatars (MIT license).
 //
 //   node tools/build-characters.mjs         both
 //   node tools/build-characters.mjs her     only one of them
 //
 // The sources are ~90 MB each: an FBX with 175 facial shapes and uncompressed 2K textures. This
 // keeps the shapes the film plays, splits the mesh by material, retouches the clothes and
-// compresses everything to 1.7 MB for her and 2 MB for him, whose curls take half of that.
+// compresses everything to 1.1 MB for her and 1.5 MB for him, whose curls take half of that. With the textures for
+// small screens (public/models/small), where the originals would be scaled down anyway, it is 0.6 MB and 1.1 MB.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { EXTTextureWebP, KHRMeshQuantization, EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { KHRMeshQuantization, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { meshopt, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
@@ -37,13 +38,10 @@ const people = {
 /** The film's facial controls, each a sum of source shapes. */
 const both = (name) => [`${name}Left`, `${name}Right`];
 const shapes = {
-  browDown: both('BrowDown'), browInner: ['BrowInnerUp'], browOuter: both('BrowOuterUp'),
-  blink: both('EyeBlink'), squint: both('EyeSquint'), wide: both('EyeWide'), cheek: both('CheekSquint'),
-  lookUp: both('EyeLookUp'), lookDown: both('EyeLookDown'),
-  lookLeft: ['EyeLookOutLeft', 'EyeLookInRight'], lookRight: ['EyeLookInLeft', 'EyeLookOutRight'],
+  browInner: ['BrowInnerUp'], browOuter: both('BrowOuterUp'),
+  blink: both('EyeBlink'), squint: both('EyeSquint'), wide: both('EyeWide'), cheek: both('CheekSquint'), lookDown: both('EyeLookDown'),
   jaw: ['JawOpen'], smileL: ['MouthSmileLeft'], smileR: ['MouthSmileRight'], dimple: both('MouthDimple'),
-  upperUp: both('MouthUpperUp'), lowerDown: both('MouthLowerDown'), press: both('MouthPress'),
-  stretch: both('MouthStretch'), pucker: ['MouthPucker'], funnel: ['MouthFunnel'],
+  upperUp: both('MouthUpperUp'), lowerDown: both('MouthLowerDown'),
 };
 
 async function fetchCached(path) {
@@ -74,13 +72,17 @@ function decodeTGA(bytes) {
   return { data, info: { width, height, channels } };
 }
 
-async function texture(document, name, image, size, options = {}) {
-  // Created before the picture is ready, so that every run writes the same file.
-  const out = document.createTexture(name);
-  let picture = sharp(image.data, { raw: image.info });
-  if (options.map) picture = options.map(picture);
-  const bytes = await picture.resize(size, size, { kernel: 'lanczos3' }).webp({ quality: 84, alphaQuality: 90, effort: 6, ...options.webp }).toBuffer();
-  return out.setImage(new Uint8Array(bytes)).setMimeType('image/webp');
+/** Writes a texture in both sizes. src/characters.js puts them on the materials. */
+async function texture(name, image, size, quality) {
+  let bytes = 0;
+  for (const [folder, scale] of [['', 1], ['small/', 0.5]]) {
+    const file = `${root}public/models/${folder}${name}.avif`;
+    mkdirSync(dirname(file), { recursive: true });
+    const out = await sharp(image.data, { raw: image.info }).resize(size * scale, size * scale, { kernel: 'lanczos3' }).avif({ quality, effort: 6, chromaSubsampling: '4:2:0' }).toBuffer();
+    writeFileSync(file, out);
+    if (!folder) bytes = out.length;
+  }
+  return bytes;
 }
 
 /** Rocketbox ships specular maps; the shaders want roughness in the green channel. */
@@ -168,7 +170,6 @@ async function build(name, { avatar, prefix, head = { avatar, prefix }, look }) 
 
   const document = new Document();
   const buffer = document.createBuffer();
-  document.createExtension(EXTTextureWebP).setRequired(true);
   const accessor = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
 
   // Bones, converted from centimeters to meters.
@@ -217,18 +218,12 @@ async function build(name, { avatar, prefix, head = { avatar, prefix }, look }) 
   look.retouchStrands(opacity);
   look.retouchHeadRelief?.(headNormal);
   look.retouchBodyRelief?.(bodyNormal);
-  const [headMap, headN, headR, bodyMap, bodyN, bodyR, hairMap] = await Promise.all([
-    texture(document, 'head', headColor, 2048), texture(document, 'headNormal', headNormal, 1024, { webp: { quality: 88 } }),
-    texture(document, 'headRough', toRoughness(headSpecular, 0.34, 0.68), 512),
-    texture(document, 'body', bodyColor, 1536), texture(document, 'bodyNormal', bodyNormal, 1024, { webp: { quality: 86 } }),
-    texture(document, 'bodyRough', toRoughness(bodySpecular, 0.5, 0.95), 512),
-    texture(document, 'hair', opacity, look.hairPicture.size, look.hairPicture),
+  const pictures = await Promise.all([
+    texture(`${name}-head`, headColor, 2048, 60), texture(`${name}-head-normal`, headNormal, 1024, 60), texture(`${name}-head-rough`, toRoughness(headSpecular, 0.34, 0.68), 512, 55),
+    texture(`${name}-body`, bodyColor, 1536, 60), texture(`${name}-body-normal`, bodyNormal, 1024, 60), texture(`${name}-body-rough`, toRoughness(bodySpecular, 0.5, 0.95), 512, 55),
+    texture(`${name}-hair`, opacity, look.hairPicture.size, look.hairPicture.quality),
   ]);
-  const material = {
-    head: document.createMaterial('head').setBaseColorTexture(headMap).setNormalTexture(headN).setMetallicRoughnessTexture(headR),
-    body: document.createMaterial('body').setBaseColorTexture(bodyMap).setNormalTexture(bodyN).setMetallicRoughnessTexture(bodyR),
-    opacity: document.createMaterial('hair').setBaseColorTexture(hairMap).setRoughnessFactor(0.6).setDoubleSided(true).setAlphaMode('MASK').setAlphaCutoff(0.4),
-  };
+  const material = { head: document.createMaterial('head'), body: document.createMaterial('body'), opacity: document.createMaterial('hair').setDoubleSided(true) };
   Object.values(material).forEach((x) => x.setMetallicFactor(0));
 
   const report = [];
@@ -267,11 +262,13 @@ async function build(name, { avatar, prefix, head = { avatar, prefix }, look }) 
     // Hair that is made here has no lashes in it, so it stays the same whatever the face does.
     if (part === 'head' || (part === 'opacity' && !color)) {
       for (const morph of morphs) {
-        const deltas = new Float32Array(order.length * 3);
-        order.forEach((i, o) => { for (let k = 0; k < 3; k++) deltas[o * 3 + k] = part === 'opacity' ? 0 : morph.normals[ids[i] * 3 + k]; });
-        prim.addTarget(document.createPrimitiveTarget(morph.key)
-          .setAttribute('POSITION', accessor('VEC3', pick(morph.sum, 3, 0.01)))
-          .setAttribute('NORMAL', accessor('VEC3', deltas)));
+        const target = document.createPrimitiveTarget(morph.key).setAttribute('POSITION', accessor('VEC3', pick(morph.sum, 3, 0.01)));
+        if (part === 'head') {
+          const deltas = new Float32Array(order.length * 3);
+          order.forEach((i, o) => { for (let k = 0; k < 3; k++) deltas[o * 3 + k] = morph.normals[ids[i] * 3 + k]; });
+          target.setAttribute('NORMAL', accessor('VEC3', deltas));
+        }
+        prim.addTarget(target);
       }
       glMesh.setWeights(morphs.map(() => 0)).setExtras({ targetNames: morphs.map((x) => x.key) });
     }
@@ -280,13 +277,13 @@ async function build(name, { avatar, prefix, head = { avatar, prefix }, look }) 
   }
 
   await document.transform(unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13 }));
-  const io = new NodeIO().registerExtensions([EXTTextureWebP, KHRMeshQuantization, EXTMeshoptCompression])
+  const io = new NodeIO().registerExtensions([KHRMeshQuantization, EXTMeshoptCompression])
     .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
   const file = `${root}public/models/${name}.glb`;
   mkdirSync(dirname(file), { recursive: true });
   const out = await io.writeBinary(document);
   writeFileSync(file, out);
-  console.log(name, report.join(', '), `bind offset ${moved.toFixed(3)} cm`, `${Math.round(out.length / 1024)} KB`);
+  console.log(name, report.join(', '), `bind offset ${moved.toFixed(3)} cm`, `${Math.round(out.length / 1024)} KB, textures ${Math.round(pictures.reduce((a, b) => a + b) / 1024)} KB`);
 }
 
 const only = process.argv.slice(2);

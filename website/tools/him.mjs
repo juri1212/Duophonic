@@ -273,7 +273,7 @@ const CELLS = Array.from({ length: 12 }, (_, k) => [(k % 6) / 6, Math.floor(k / 
 const DENSE = [0, 1, 2, 3, 4, 5, 6], LOOSE = [7, 8, 9], SINGLE = [10, 11];
 
 /** Single hairs need less of a picture than they need sharp edges. */
-export const hairPicture = { size: 1280, webp: { quality: 70, alphaQuality: 70 } };
+export const hairPicture = { size: 1280, quality: 55 };
 
 /** Draws the locks, hair by hair from the lowest to the topmost. */
 export function retouchStrands({ data, info: { width: w, height: h } }) {

@@ -48,7 +48,7 @@ export function retouchHead({ data, info: { width: w, height: h } }) {
   }
 }
 
-export const hairPicture = { size: 1536, webp: { quality: 70, alphaQuality: 75 } };
+export const hairPicture = { size: 1536, quality: 55 };
 
 /** The loose strands of her hair, and new ones in an empty part of the same picture; the lashes stay black. */
 export function retouchStrands({ data, info: { width: w, height: h } }) {
