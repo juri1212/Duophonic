@@ -166,6 +166,9 @@ function place(node, [x, y], show, text) {
   node.classList.toggle('show', show);
 }
 
+/** How large the app's panel gets on a phone: as wide as the screen allows, so that it is easy to use. */
+const handy = (width) => Math.min(1.08, (width - 36) / 320);
+
 function overlay(t, T) {
   const stage = film.stage, waiting = t < film.dropAt;
   say(ui.caption, captions.find(([from, to]) => T > from && T < to)?.[2] ?? (waiting && T > 32.3 ? (matchMedia('(hover: none)').matches ? 'Tap the switch' : 'Flip the switch, or press Enter') : ''));
@@ -179,21 +182,10 @@ function overlay(t, T) {
   if (open) {
     const { topLeft, bottomRight } = stage.display(), { innerWidth: w, innerHeight: h } = window;
     const left = topLeft[0] * w, top = topLeft[1] * h, width = (bottomRight[0] - topLeft[0]) * w, height = (bottomRight[1] - topLeft[1]) * h;
-    const tall = ui.panel.offsetHeight, small = width < 720, beside = small && w > h * 1.1;
-    let scale, x, y;
-    if (beside) {
-      // Phone held sideways: next to the display.
-      scale = Math.min(1, (w - left - width - 28) / 320, (h * 0.76) / tall);
-      x = left + width + 14; y = (h - tall * scale) / 2;
-    } else if (small) {
-      // Upright: below the display.
-      scale = Math.min(1.08, (w - 32) / 320);
-      x = (w - 320 * scale) / 2; y = Math.min(top + height + 14, h - tall * scale - h * 0.2);
-    } else {
-      // Below the app's icon in the menu bar of the display.
-      scale = Math.max(0.86, Math.min(1.5, (height * 0.74) / tall, width / 1000));
-      x = Math.min(left + width * 0.863 - 160 * scale + 40, left + width - 320 * scale - 8); y = top + height * 0.052;
-    }
+    const tall = ui.panel.offsetHeight, small = width < 720;
+    // Below the app's icon in the menu bar of the display, and never larger than the display.
+    const scale = small ? Math.min(handy(w), (height * 0.9) / tall) : Math.max(0.86, Math.min(1.5, (height * 0.74) / tall, width / 1000));
+    const x = Math.min(left + width * 0.863 - 160 * scale + 40, left + width - 320 * scale - 8), y = top + height * 0.052;
     ui.panel.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
     if (!ui.panel.classList.contains('show')) { ui.panel.classList.add('show'); filmPanel.button.focus({ preventScroll: true }); }
 
@@ -213,6 +205,8 @@ function fit() {
   const { width, height } = canvas.getBoundingClientRect();
   if (!film.stage || !width) return;
   pace.fit(width, height);
+  // On a phone the camera gets so close to her display that the panel fits into it.
+  Object.assign(film.stage.near, { height: (handy(width) * ui.panel.offsetHeight) / 0.8 / height, margin: 12 / width });
   film.stage.resize(width, height, pace.most, pace.detail);
 }
 
@@ -269,9 +263,8 @@ function draw() {
   } else if (film.mode === 'film') {
     const t = Math.max(0, seconds() - film.origin), T = filmTime(t);
     const make = smooth(49.8, 52.6, T);
-    // On a phone the display moves aside, so that the panel fits next to it.
-    const aside = !wide ? [0, -0.17] : innerHeight < 560 ? [-0.16, 0] : null;
-    stage.shift = aside && T >= 28.8 && T < FLIP ? aside.map((v) => v * smooth(28.8, 31.2, T)) : room.map((v) => v * make);
+    stage.shift = room.map((v) => v * make);
+    stage.near.amount = smooth(28.8, 31.2, T);
     stage.matte = ((2 * bars.offsetHeight) / innerHeight) * (1 - make);
     const black = T < 0.8 ? 1 - T / 0.8 : 0;
     // One short flash of teal as the sound arrives.

@@ -47,6 +47,9 @@ export class Stage {
     this.pointer = [0, 0];
     /** Share of the picture's height that black bars cover. */
     this.matte = 0;
+    // For her display on phones: the `height` it should have at least and the `margin` to its right, in fractions of the
+    // picture, and how far the camera got there, from 0 to 1.
+    this.near = { height: 0, margin: 0, amount: 0 };
     /** Trees smaller than this many pixels are drawn in their simple version. */
     this.fine = 24;
   }
@@ -203,7 +206,8 @@ export class Stage {
     const [w, h] = this.size;
     this.water.resize(Math.round(w * 0.5), Math.round(h * 0.5));
     if (this.whale) this.whale.pointScale.value = h * 1.3;
-    this.game?.resize(w);
+    // Up close, the display is wider than the picture.
+    this.game?.resize(w * Math.max(1, (this.near.height * SCREEN.w) / SCREEN.h / this.aspect));
   }
 
   /** Sitting, breathing, nodding to the beat; the rest comes from the script. `idle` 0 keeps body, head and gaze still. */
@@ -253,10 +257,15 @@ export class Stage {
     const { camera } = this;
     const portrait = Math.max(0, 1.45 - this.aspect);
     const eye = V(...state.eye), look = V(...state.look);
-    let fov = state.fov;
+    let fov = state.fov, [across, up] = this.shift;
     if (state.screen) {
-      // Keep the whole display in the picture; `need` compares with what the shot shows of it.
-      const need = Math.max((SCREEN.h * 1.08) / (1 - this.matte), (SCREEN.w / this.aspect) * 1.08) / 0.2224;
+      // Keep the whole display in the picture, or on phones its full height; `need` compares with what the shot shows of it.
+      const { height, margin, amount } = this.near;
+      const least = (SCREEN.h * 1.08) / (1 - this.matte), whole = Math.max(least, (SCREEN.w / this.aspect) * 1.08);
+      const close = height ? THREE.MathUtils.clamp(SCREEN.h / height, least, whole) : whole;
+      const need = lerp(whole, close, amount) / 0.2224;
+      // What doesn't fit is cut off on the left, because the app's icon is on the right.
+      across += Math.min(0, 0.5 - margin - SCREEN.w / (close * this.aspect) / 2) * amount;
       fov = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * Math.max(1, need))) * 2;
     } else {
       fov = THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) / (1 - this.matte * 0.7))) * 2;
@@ -273,7 +282,7 @@ export class Stage {
     camera.aspect = this.aspect;
     camera.lookAt(look);
     camera.rotateZ(wobble(clock * 2.2, 5) * s * 0.4);
-    if (this.shift[0] || this.shift[1]) camera.setViewOffset(this.aspect, 1, -this.shift[0] * this.aspect, -this.shift[1], this.aspect, 1); else camera.clearViewOffset();
+    if (across || up) camera.setViewOffset(this.aspect, 1, -across * this.aspect, -up, this.aspect, 1); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
