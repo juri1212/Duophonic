@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
 import { WATER } from './water.js';
 
@@ -18,8 +18,8 @@ export function random(seed) {
 
 function noise2(seed) {
   const r = random(seed);
-  const table = Array.from({ length: 4096 }, r);
-  const at = (x, y) => table[(((x * 73 + y * 179) % 4096) + 4096) % 4096];
+  const table = Float64Array.from({ length: 4096 }, r);
+  const at = (x, y) => table[(x * 73 + y * 179) & 4095];
   return (x, y) => {
     const i = Math.floor(x), j = Math.floor(y);
     let u = x - i, v = y - j;
@@ -30,7 +30,7 @@ function noise2(seed) {
 
 /** Everything outdoors: vertex colors under the sun and the sky, fading into the air. */
 export const outdoorUniforms = {
-  ...skyUniforms, uNight: { value: 0 }, uGlowPos: { value: new THREE.Vector4(0, 0, 0, 0) }, uGround: { value: 0 },
+  ...skyUniforms, uNight: { value: 0 }, uGlowPos: { value: new THREE.Vector4(0, 0, 0, 0) }, uGround: { value: 0 }, uPlain: { value: 0 },
 };
 
 export function outdoorMaterial({ surface = '', header = '', vertexSurface = '', uniforms = {}, ...rest } = {}) {
@@ -46,23 +46,25 @@ export function outdoorMaterial({ surface = '', header = '', vertexSurface = '',
           vSeed = fract(instanceMatrix[3][0] * .37 + instanceMatrix[3][2] * .73);
           p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
         #endif
-        vec4 w = modelMatrix * p; vP = w.xyz; vN = normalize(mat3(modelMatrix) * n);
+        vec4 w = modelMatrix * p; vP = w.xyz; vN = mat3(modelMatrix) * n;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vP, vN, vC, vL; varying vec2 vUv; varying float vSeed;
-      uniform float uNight, uGround; uniform vec4 uGlowPos;
+      uniform float uNight, uGround, uPlain; uniform vec4 uGlowPos;
       ${noiseGLSL}
       ${skyGLSL}
       ${header}
-      /** Tilts a normal by a noise height field in world space. */
+      /** Tilts a normal by a noise height field in world space. The reflection on the water is too choppy to show that. */
       vec3 bump(vec3 n, vec3 p, float k) {
+        if (uPlain > .5) return n;
         float e = .35; float h = fbm(p);
         vec3 g = vec3(fbm(p + vec3(e, 0, 0)) - h, fbm(p + vec3(0, e, 0)) - h, fbm(p + vec3(0, 0, e)) - h) / e;
         return normalize(n - (g - n * dot(g, n)) * k);
       }
       void main() {
-        vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
+        // Geometry without normals is meant to look faceted.
+        vec3 n = dot(vN, vN) < 1e-6 ? normalize(cross(dFdx(vP), dFdy(vP))) : normalize(vN) * (gl_FrontFacing ? 1. : -1.);
         vec3 toEye = cameraPosition - vP; float dist = length(toEye); vec3 v = toEye / dist;
         vec3 base = vC; vec3 glow = vec3(0.); float gloss = 0., rough = 2., thin = 0., alpha = 1., ao = 1.;
         ${surface}
@@ -112,50 +114,58 @@ export function merge(list) {
   }));
 }
 
-/** Conifers built from drooping branch blades, so their outline is ragged like the real thing. */
-function pine(seed) {
-  const r = random(seed), positions = [], colors = [], normals = [];
+/** Like `merge`, for shapes that are drawn thousands of times: triangles share their corners, so there is less to compute. */
+function weld(list) {
+  return mergeGeometries(list.map((g) => {
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    return g;
+  }));
+}
+
+/** Conifers built from drooping branch blades, so their outline is ragged like the real thing. `far` ones have fewer, wider blades. */
+function pine(seed, far = false) {
+  const r = random(seed), positions = [], colors = [], normals = [], index = [];
   const c = new THREE.Color(), dark = new THREE.Color('#0d1a12'), tip = new THREE.Color('#3b4f2a');
-  const tri = (points, shades, n) => {
-    points.forEach((p, i) => { positions.push(...p); c.lerpColors(dark, tip, shades[i]); colors.push(c.r, c.g, c.b); normals.push(...n); });
-  };
-  const whorls = 13;
+  const whorls = 13, step = far ? 2 : 1;
   for (let i = 0; i < whorls; i++) {
     const t = i / whorls, y = 0.1 + t * 0.92, reach = (0.27 * (1 - t) ** 0.85 + 0.018) * (0.8 + r() * 0.4);
     const count = 7 - Math.floor(t * 3);
     for (let j = 0; j < count; j++) {
-      const a = (j / count) * Math.PI * 2 + i * 1.7 + r() * 0.5, l = reach * (0.7 + r() * 0.5), w = l * 0.42;
-      const [ca, sa] = [Math.cos(a), Math.sin(a)];
-      const end = [ca * l, y - l * 0.32, sa * l], root = [0, y + 0.05, 0];
-      const left = [ca * l * 0.6 - sa * w, y - l * 0.3, sa * l * 0.6 + ca * w], right = [ca * l * 0.6 + sa * w, y - l * 0.3, sa * l * 0.6 - ca * w];
-      const n = [ca * 0.75, 0.66, sa * 0.75];
-      tri([root, left, end], [0.05, 0.55, 0.95], n);
-      tri([root, end, right], [0.05, 0.95, 0.55], n);
+      const a = (j / count) * Math.PI * 2 + i * 1.7 + r() * 0.5, l = reach * (0.7 + r() * 0.5) * (far ? 1.08 : 1), w = l * (far ? 0.6 : 0.42);
+      if (i % step) continue;
+      const [ca, sa] = [Math.cos(a), Math.sin(a)], k = positions.length / 3;
+      positions.push(0, y + 0.05, 0, ca * l * 0.6 - sa * w, y - l * 0.3, sa * l * 0.6 + ca * w, ca * l, y - l * 0.32, sa * l, ca * l * 0.6 + sa * w, y - l * 0.3, sa * l * 0.6 - ca * w);
+      for (const shade of [0.05, 0.55, 0.95, 0.55]) { c.lerpColors(dark, tip, shade); colors.push(c.r, c.g, c.b); normals.push(ca * 0.75, 0.66, sa * 0.75); }
+      index.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return merge([g, paint(new THREE.CylinderGeometry(0.004, 0.018, 1, 5).translate(0, 0.48, 0), '#2a2019')]);
+  g.setIndex(index);
+  return weld([g, paint(new THREE.CylinderGeometry(0.004, 0.018, 1, far ? 3 : 5, 1, far).translate(0, 0.48, 0), '#2a2019')]);
 }
 
-function broadleaf(seed) {
-  const r = random(seed), parts = [paint(new THREE.CylinderGeometry(0.02, 0.04, 0.5, 5).translate(0, 0.2, 0), '#33271f')];
+function broadleaf(seed, far = false) {
+  const r = random(seed), parts = [paint(new THREE.CylinderGeometry(0.02, 0.04, 0.5, far ? 3 : 5, 1, far).translate(0, 0.2, 0), '#33271f')];
   const n = noise2(seed + 5);
   for (let i = 0; i < 6; i++) {
     const a = r() * 6.28, d = i ? 0.2 * Math.sqrt(r()) + 0.05 : 0, size = 0.16 + r() * 0.12;
-    const g = new THREE.IcosahedronGeometry(size * 1.12, 1);
-    const p = g.attributes.position;
+    const round = new THREE.IcosahedronGeometry(size * (far ? 1.2 : 1.12), far ? 0 : 1);
+    round.deleteAttribute('uv'); round.deleteAttribute('normal');
+    const g = mergeVertices(round), p = g.attributes.position;
     for (let k = 0; k < p.count; k++) {
       const [x, y, z] = [p.getX(k), p.getY(k), p.getZ(k)];
       const f = 0.72 + n(x * 22 + i * 9 + 50, y * 22 + z * 17 + 50) * 0.6;
       p.setXYZ(k, x * f, y * f, z * f);
     }
-    g.computeVertexNormals();
+    // No normals: the shader works out one per facet.
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.count * 3), 3));
     parts.push(paint(g.translate(Math.cos(a) * d, 0.5 + r() * 0.35, Math.sin(a) * d), i % 3 ? '#5a6130' : '#77642c', '#141c10'));
   }
-  return merge(parts);
+  return weld(parts);
 }
 
 /** Islands: place along the line, distance from it, radius, height and what grows there. */
@@ -179,7 +189,7 @@ const islands = [
   { x: 2900, z: 240, r: 90, h: 40, trees: 130, seed: 17 },
 ];
 
-function buildIsland({ r, h, trees, seed, houses = 0, light }, shapes) {
+function buildIsland({ r, h, trees: wood, seed, houses = 0, light }, shapes) {
   const n = noise2(seed * 31), rand = random(seed * 977);
   const rings = 40, spokes = 110;
   const height = (x, z) => {
@@ -220,7 +230,8 @@ function buildIsland({ r, h, trees, seed, houses = 0, light }, shapes) {
   group.add(new THREE.Mesh(geometry, shapes.ground));
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const place = (shape, material, count, size, low, high) => {
+  const trees = [];
+  const place = (shape, material, count, size, low, high, light) => {
     const mesh = new THREE.InstancedMesh(shape, material, count);
     let k = 0;
     for (let tries = 0; tries < count * 12 && k < count; tries++) {
@@ -234,9 +245,14 @@ function buildIsland({ r, h, trees, seed, houses = 0, light }, shapes) {
     mesh.count = k;
     mesh.computeBoundingSphere();
     group.add(mesh);
+    if (!light) return;
+    const far = new THREE.InstancedMesh(light, material, 0);
+    far.count = k; far.instanceMatrix = mesh.instanceMatrix; far.boundingSphere = mesh.boundingSphere;
+    group.add(far);
+    trees.push([mesh, far]);
   };
-  shapes.pines.forEach((shape) => place(shape, shapes.foliage, Math.round(trees * 0.75), 13, 2.6, h));
-  place(shapes.broadleaf, shapes.foliage, Math.round(trees * 0.6), 10, 2.4, h * 0.5);
+  shapes.pines.forEach((shape, i) => place(shape, shapes.foliage, Math.round(wood * 0.75), 13, 2.6, h, shapes.farPines[i]));
+  place(shapes.broadleaf, shapes.foliage, Math.round(wood * 0.6), 10, 2.4, h * 0.5, shapes.farBroadleaf);
   if (houses) place(shapes.house, shapes.houses, houses, 5.2, 2.4, 13);
   if (light) {
     const tower = new THREE.Mesh(shapes.lighthouse, shapes.houses);
@@ -244,14 +260,17 @@ function buildIsland({ r, h, trees, seed, houses = 0, light }, shapes) {
     tower.scale.setScalar(Math.max(0.7, r / 110));
     group.add(tower);
   }
-  return group;
+  return { group, trees };
 }
 
 export class Land {
-  constructor() {
-    this.group = new THREE.Group();
+  group = new THREE.Group();
+  items = [];
+
+  /** `pause` is waited for between the islands, so that building them doesn't block the page. */
+  async build(pause) {
     const shapes = {
-      pines: [pine(4), pine(8)], broadleaf: broadleaf(6),
+      pines: [pine(4), pine(8)], broadleaf: broadleaf(6), farPines: [pine(4, true), pine(8, true)], farBroadleaf: broadleaf(6, true),
       ground: outdoorMaterial({
         surface: /* glsl */ `
           vec3 q = vec3(vP.x + uGround, vP.yz);
@@ -284,12 +303,13 @@ export class Land {
         paint(new THREE.ConeGeometry(1.5, 1.4, 12).translate(0, 18, 0), '#5c1f1b'),
       ]),
     };
-    this.items = islands.map((item) => {
-      const group = buildIsland(item, shapes);
+    for (const item of islands) {
+      const { group, trees } = buildIsland(item, shapes);
       group.position.set(item.x, WATER, item.z);
       this.group.add(group);
-      return { group, x: item.x, r: item.r };
-    });
+      this.items.push({ group, trees, x: item.x, z: item.z, r: item.r });
+      await pause();
+    }
     this.#boats();
     this.mountains = this.#mountains();
     this.group.add(this.mountains);
@@ -370,5 +390,14 @@ export class Land {
       if (item.boat !== undefined) item.group.rotation.z = Math.sin(clock * 0.9 + item.x) * 0.05;
     }
     this.mountains.rotation.y = -travel * 0.00004;
+  }
+
+  /** Draws the trees of islands further away than `reach` with fewer triangles. */
+  simplify(eye, reach) {
+    for (const { group, trees, z, r } of this.items) {
+      if (!trees) continue;
+      const far = Math.hypot(group.position.x - eye.x, z - eye.z) - r > reach;
+      for (const [near, light] of trees) { near.visible = !far; light.visible = far; }
+    }
   }
 }

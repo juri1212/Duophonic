@@ -107,7 +107,7 @@ const shots = [
 ];
 
 const titleShot = {
-  ...outside, hop: 608, fov: () => 38, tod: () => 0.04,
+  ...outside, hop: 608, fov: () => 38, tod: () => 0,
   eye: (t) => [118 + Math.sin(t * 0.09) * 5, 6 + Math.sin(t * 0.13) * 1.2, 28 + Math.sin(t * 0.07) * 3], look: () => [60, 2.4, 0],
 };
 
@@ -141,7 +141,7 @@ const acting = {
 /** When the sound reaches him: 0 before the switch, 1 after. */
 export const shared = (t) => smooth(FLIP, FLIP + 0.25, t);
 
-/** Everything that depends on film time. `clock` runs on through loops and drives idle motion. */
+/** Everything that depends on film time. `clock` runs on through loops and drives idle motion; `weight` compares how demanding a shot is. */
 export function compose(mode, t, clock) {
   const shot = mode === 'title' ? titleShot : mode === 'hero' ? heroShot : shots.findLast((s) => t >= s.at) ?? shots[0];
   const s = mode === 'film' ? t : clock;
@@ -151,7 +151,7 @@ export function compose(mode, t, clock) {
   const state = {
     eye: get('eye'), look: get('look'), fov: get('fov'), focus: get('focus', 10), aperture: get('aperture', 0), ao: shot.ao,
     tod: get('tod'), env: shot.env, shake: get('shake', 0), hop: shot.hop, inside: indoors, cabin: shot.cabin, train: shot.train && !indoors, open: shot.open,
-    mirror: indoors ? 0 : shot.mirror, screen: !!shot.screen, wide: !!shot.train && !shot.open, cut: shot.at ?? mode,
+    mirror: indoors ? 0 : shot.mirror, screen: !!shot.screen, weight: shot.screen ? 2 : indoors ? 1.5 : 1, wide: !!shot.train && !shot.open, cut: shot.at ?? mode,
     travel: clock * SPEED + 24 + shot.hop, shared: mode === 'title' ? 0 : shared(act),
     // The switch sends a wave of light through the coach.
     flash: mode === 'film' && t >= FLIP ? Math.exp(-(t - FLIP) * 1.7) : 0,

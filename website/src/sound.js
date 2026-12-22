@@ -9,19 +9,20 @@ export class Sound {
     this.base = base;
     this.on = true;
     this.buffers = {};
+    this.loading = {};
   }
 
-  load() {
-    this.loading ??= (async () => {
-      const Context = window.AudioContext ?? window.webkitAudioContext;
-      if (!Context) return;
-      const offline = new OfflineAudioContext(2, 1, 44100);
-      await Promise.all(['intro', 'hold', 'drop', 'page'].map(async (name) => {
-        const response = await fetch(`${this.base}audio/${name}.m4a`);
-        this.buffers[name] = await offline.decodeAudioData(await response.arrayBuffer());
-      }));
-    })().catch((error) => { console.warn('Sound is not available.', error); });
-    return this.loading;
+  /** Fetches pieces of the soundtrack, each of them once: `intro`, `hold`, `drop`, `page`. A missing one stays silent. */
+  load(...names) {
+    return Promise.all(names.map((name) => (this.loading[name] ??= this.#fetch(name).catch((error) => { console.warn('Sound is not available.', error); }))));
+  }
+
+  has(...names) { return names.every((name) => this.buffers[name]); }
+
+  async #fetch(name) {
+    if (!(window.AudioContext ?? window.webkitAudioContext)) return;
+    const response = await fetch(`${this.base}audio/${name}.m4a`);
+    this.buffers[name] = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await response.arrayBuffer());
   }
 
   /** Has to be called from a click or a key press. */

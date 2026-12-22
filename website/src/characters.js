@@ -1,17 +1,24 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadPicture } from './picture.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
 const qa = Q(), qb = Q(), qc = Q(), euler = new THREE.Euler();
 
-export async function loadCharacters(base, onProgress) {
+/** `small` is for pictures so small that the full textures would only be scaled down. */
+export async function loadCharacters(base, { small = false, onProgress } = {}) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [her, him] = await Promise.all(['her', 'him'].map(async (name) => {
-    const { scene } = await loader.loadAsync(`${base}models/${name}.glb`);
+    const picture = (part, srgb) => loadPicture(`${base}models/${small ? 'small/' : ''}${name}-${part}.avif`, { srgb, anisotropy: srgb ? 8 : 1 });
+    const surface = async (part) => {
+      const [map, normalMap, roughnessMap] = await Promise.all([picture(part, true), picture(`${part}-normal`, false), picture(`${part}-rough`, false)]);
+      return { map, normalMap, roughnessMap, roughness: 1 };
+    };
+    const [{ scene }, head, body, map] = await Promise.all([loader.loadAsync(`${base}models/${name}.glb`), surface('head'), surface('body'), picture('hair', true)]);
     onProgress?.();
-    return new Character(scene, name);
+    return new Character(scene, name, { head, body, hair: { map } });
   }));
   return { her, him };
 }
@@ -64,7 +71,7 @@ function strands(material, lengths) {
 
 /** Two-bone arms, finger curls and gaze on top of a Biped skeleton in its A-pose. */
 export class Character {
-  constructor(model, name) {
+  constructor(model, name, surfaces) {
     this.name = name;
     /** Turned so that the character faces +x, the way the train travels. */
     this.root = new THREE.Group();
@@ -83,8 +90,7 @@ export class Character {
         o.frustumCulled = false;
         o.castShadow = o.receiveShadow = true;
         const m = o.material;
-        m.envMapIntensity = 1;
-        if (m.map) m.map.anisotropy = 8;
+        Object.assign(m, surfaces[kind]);
         if (kind === 'hair') {
           m.alphaToCoverage = true;
           m.alphaTest = 0.32;

@@ -92,9 +92,13 @@ function displayTexture() {
 }
 
 export class Cabin {
-  constructor() {
-    this.group = new THREE.Group();
-    const w = weave(), l = leather(), c = carpet(), o = wood();
+  group = new THREE.Group();
+
+  /** `pause` is waited for between the parts, so that building them doesn't block the page. */
+  async build(pause) {
+    const maps = [];
+    for (const make of [weave, leather, carpet, wood]) { maps.push(make()); await pause(); }
+    const [w, l, c, o] = maps;
     const M = (options) => new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...options });
     this.materials = {
       fabric: M({ color: '#1d5a63', roughness: 0.92, map: w.map, normalMap: w.normalMap, normalScale: new THREE.Vector2(0.7, 0.7) }),
@@ -107,13 +111,16 @@ export class Cabin {
       metal: M({ color: '#b9bcc0', roughness: 0.28, metalness: 0.95 }),
       carpet: M({ color: '#39424a', roughness: 1, map: c.map, normalMap: c.normalMap }),
       strip: new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.35, 1.5) }),
-      glass: new THREE.MeshPhysicalMaterial({ color: '#0a1114', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 0.9, depthWrite: false }),
-      smoked: new THREE.MeshPhysicalMaterial({ color: '#8fa6aa', roughness: 0.1, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
+      glass: M({ color: '#0a1114', roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 0.9, depthWrite: false }),
+      smoked: M({ color: '#8fa6aa', roughness: 0.1, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
       display: new THREE.MeshBasicMaterial({ map: displayTexture(), color: new THREE.Color(1.5, 1.5, 1.5) }),
     };
     this.#hull();
+    await pause();
     this.#seats();
+    await pause();
     this.#details();
+    await pause();
   }
 
   #add(geometry, material, { cast = true, receive = true } = {}) {

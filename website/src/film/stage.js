@@ -3,7 +3,7 @@ import { loadCharacters } from '../characters.js';
 import { Cabin, CABIN, SEATS, cabinEnvironment } from '../cabin/cabin.js';
 import { earbuds, headphones, laptop, SCREEN } from '../cabin/props.js';
 import { Post } from '../post.js';
-import { createSky, loadSkies, skyUniforms, sunDir } from '../world/sky.js';
+import { createSky, loadSky, skyUniforms, sunDir } from '../world/sky.js';
 import { Land, outdoorUniforms } from '../world/land.js';
 import { Track } from '../world/track.js';
 import { Train } from '../world/train.js';
@@ -21,13 +21,22 @@ const byTime = (tod, values) => {
   const i = Math.min(1, Math.floor(tod)), u = Math.min(1, tod - i);
   return Array.isArray(values[0]) ? values[i].map((v, k) => lerp(v, values[i + 1][k], u)) : lerp(values[i], values[i + 1], u);
 };
+/** Lets the page breathe between two pieces of work. */
+const pause = () => new Promise((resolve) => { setTimeout(resolve); });
 const wobble = (t, seed) => Math.sin(t * 1.7 + seed) * 0.5 + Math.sin(t * 2.9 + seed * 2.3) * 0.3 + Math.sin(t * 5.3 + seed * 1.7) * 0.2;
 
 export class Stage {
+  #shadows = 0; #clock = 0;
+
   constructor(canvas) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(1);
+    // Asking for errors waits for every shader, one after the other.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.info.autoReset = false;
     this.post = new Post(this.renderer);
     this.scene = new THREE.Scene();
@@ -38,49 +47,38 @@ export class Stage {
     this.pointer = [0, 0];
     /** Share of the picture's height that black bars cover. */
     this.matte = 0;
+    /** Trees smaller than this many pixels are drawn in their simple version. */
+    this.fine = 24;
   }
 
+  /**
+   * Loads what the title shows: the world outside. The coach and the two of them follow behind it: `fetched` tells when
+   * they are here, `whole` when they can be shown. `onProgress` covers everything.
+   */
   async load(base, onProgress = () => {}) {
     let done = 0;
-    const step = () => onProgress(++done / 6);
-    const [{ her, him }] = await Promise.all([loadCharacters(base, step), loadSkies(base, step), document.fonts.load('600 20px "Unbounded Variable"'), document.fonts.load('600 20px "Figtree Variable"')]);
-    this.her = her; this.him = him;
-    this.#build();
-    step();
-    // Compile everything before the film starts, so that no cut stutters.
-    for (const [mode, t] of [['title', 0], ['film', 13.9], ['film', 25], ['film', 32], ['film', 38], ['film', 42]]) {
-      this.render(mode, t, t);
-      await new Promise((resolve) => { setTimeout(resolve); });
-    }
-    step();
+    const step = () => onProgress(++done / 9);
+    const count = async (promise) => { const result = await promise; step(); return result; };
+    const golden = count(loadSky(base, 'golden'));
+    // The lettering on the train and on her display is drawn with these.
+    const fonts = Promise.all(['Unbounded', 'Figtree'].map((name) => document.fonts.load(`600 20px "${name} Variable"`)));
+    const small = Math.min(this.canvas.width, this.canvas.height) < 900;
+    this.fetched = golden.then(() => Promise.all([loadCharacters(base, { small, onProgress: step }), count(loadSky(base, 'dusk'))]));
+    this.fetched.catch(() => {});
+    this.whole = Promise.all([this.#outside(golden, fonts).then(step), this.fetched]).then(async ([, [{ her, him }]]) => {
+      this.her = her; this.him = him;
+      await this.#coach(step);
+    });
+    this.whole.catch(() => {});
+    await Promise.race([this.ready, this.whole]);
   }
 
-  #build() {
-    const { scene, renderer } = this;
-    this.sky = createSky();
-    this.water = new Water();
-    this.land = new Land();
-    this.track = new Track();
-    this.train = new Train();
-    this.whale = new Whale();
-    this.outdoor = new THREE.Group();
-    this.outdoor.add(this.sky, this.water.mesh, this.land.group, this.track.group, this.whale.group);
-    // The coach hides most of the outside, so the outside is drawn after it.
-    this.outdoor.traverse((o) => { if (o !== this.sky) o.renderOrder = o === this.water.mesh ? 2 : 1; });
-    scene.add(this.outdoor, this.train.group);
-
-    this.cabin = new Cabin();
-    this.indoor = new THREE.Group();
-    this.indoor.add(this.cabin.group);
-    scene.add(this.indoor);
-
+  /**
+   * All of these light the coach only. They are there from the start, since three.js makes every shader anew when the
+   * number of lights changes, also those of the world outside, which has its own light.
+   */
+  #lights() {
     const color = (r, g, b) => new THREE.Color(r, g, b);
-    this.environments = [
-      { sky: color(0.95, 0.85, 0.85), window: color(4.6, 2.8, 1.7), strips: color(7, 5, 3.2), base: color(0.3, 0.24, 0.2) },
-      { sky: color(0.5, 0.42, 0.62), window: color(1.7, 0.95, 1.05), strips: color(8, 5.6, 3.5), base: color(0.27, 0.21, 0.19) },
-      { sky: color(0.03, 0.09, 0.13), window: color(0.1, 0.5, 0.52), strips: color(8, 5.5, 3.4), base: color(0.2, 0.16, 0.145) },
-    ].map((look) => cabinEnvironment(renderer, look));
-
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -97,36 +95,115 @@ export class Stage {
     this.lamp = new THREE.SpotLight(color(1, 0.72, 0.46), 1, 5, 0.9, 1, 1.4);
     this.lamp.position.set(0.75, F + 2.15, 0.35);
     this.lamp.target.position.set(-0.4, F + 1.1, -0.8);
-    this.indoor.add(this.sun, this.sun.target, this.glare, this.glare.target, this.pulse, this.lamp, this.lamp.target);
+    this.scene.add(this.sun, this.sun.target, this.glare, this.glare.target, this.pulse, this.lamp, this.lamp.target);
+  }
 
+  async #outside(...needs) {
+    let show;
+    this.ready = new Promise((resolve) => { show = resolve; });
+    const { scene, post } = this;
+    this.#lights();
+    this.sky = createSky();
+    this.water = new Water();
+    this.land = new Land();
+    await this.land.build(pause);
+    this.track = new Track();
+    this.outdoor = new THREE.Group();
+    this.outdoor.add(this.sky, this.water.mesh, this.land.group, this.track.group);
+    // The coach hides most of the outside, so the outside is drawn after it.
+    this.outdoor.traverse((o) => { if (o !== this.sky) o.renderOrder = o === this.water.mesh ? 2 : 1; });
+    await Promise.all(needs);
+    this.train = new Train();
+    scene.add(this.outdoor, this.train.group);
+    if (!this.aspect) this.resize(640, 400, 1);
+    this.#fit();
+    await Promise.all([this.#compile(scene, post.main), this.#compile(post.outside.slice(0, 2), post.main), this.#compile(post.outside.slice(2), null)]);
+    this.#rehearse('title', 0);
+    await pause();
+    show();
+  }
+
+  async #coach(step) {
+    const { scene, renderer, post } = this;
+    const color = (r, g, b) => new THREE.Color(r, g, b);
+    this.environments = [];
+    for (const look of [
+      { sky: color(0.95, 0.85, 0.85), window: color(4.6, 2.8, 1.7), strips: color(7, 5, 3.2), base: color(0.3, 0.24, 0.2) },
+      { sky: color(0.5, 0.42, 0.62), window: color(1.7, 0.95, 1.05), strips: color(8, 5.6, 3.5), base: color(0.27, 0.21, 0.19) },
+      { sky: color(0.03, 0.09, 0.13), window: color(0.1, 0.5, 0.52), strips: color(8, 5.5, 3.4), base: color(0.2, 0.16, 0.145) },
+    ]) { this.environments.push(cabinEnvironment(renderer, look)); await pause(); }
+    step();
+
+    this.cabin = new Cabin();
+    await this.cabin.build(pause);
+    const indoor = new THREE.Group();
+    indoor.add(this.cabin.group);
     this.game = new Game();
     this.laptop = laptop(this.game.target.texture);
     this.laptop.group.position.set(...LAPTOP);
-    this.indoor.add(this.laptop.group, this.her.root, this.him.root);
+    indoor.add(this.laptop.group, this.her.root, this.him.root);
+    await pause();
     const max = headphones({});
     max.position.set(0, 1.592, -0.028);
     max.rotation.x = -0.1;
     this.her.wear(max);
     this.him.wear(earbuds({ x: 0.076, y: 1.652, z: 0.016 }));
-    if (!this.aspect) this.resize(640, 400, 1);
+    step();
+
+    // Compiled next to the picture that is already running, then rehearsed once, so that no cut stutters later.
+    scene.environment = this.environments[0];
+    this.whale = new Whale();
+    this.whale.group.traverse((o) => { o.renderOrder = 1; });
+    await Promise.all([this.#compile(indoor, post.main, scene), this.#compile(this.whale.group, post.main, scene), this.#compile(this.game.scene, this.game.target), this.#compile(this.game.hud, this.game.target), this.#compile(post.inside, post.main)]);
+    scene.add(indoor);
+    this.outdoor.add(this.whale.group);
+    this.indoor = indoor;
     this.#fit();
+    for (const t of [13.9, 25, 32, 38]) { this.#rehearse('film', t); await pause(); }
+    step();
   }
 
-  resize(width, height, ratio) {
-    const w = Math.round(width * ratio), h = Math.round(height * ratio);
+  /** Compiles the shaders of an object or of passes for a target, without holding up the page where the browser can do that. */
+  async #compile(what, target, scene = null) {
+    const { renderer, camera } = this;
+    let object = what;
+    if (Array.isArray(what)) { object = new THREE.Scene(); for (const material of what) object.add(new THREE.Mesh(this.post.quad.geometry, material)); }
+    renderer.setRenderTarget(target);
+    const compiled = renderer.compileAsync(object, camera, scene);
+    renderer.setRenderTarget(null);
+    await compiled;
+  }
+
+  /** Draws a moment without showing it. */
+  #rehearse(mode, t) { this.render(mode, t, t, { show: false }); }
+
+  /** Milliseconds until the graphics are done with what `draw` gives them. */
+  time(draw) {
+    const gl = this.renderer.getContext(), pixel = new Uint8Array(4);
+    // Reading a pixel waits for everything before it.
+    const finish = () => { this.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return performance.now(); };
+    const from = finish();
+    draw();
+    return finish() - from;
+  }
+
+  /** `ratio`: pixels of the canvas for each one of the page; `detail`: how many of them the scene is drawn with. */
+  resize(width, height, ratio, detail = ratio) {
+    const { canvas } = this, even = (v) => Math.max(2, Math.round(v / 2) * 2);
+    const W = Math.round(width * ratio), H = Math.round(height * ratio), w = even(width * detail), h = even(height * detail);
+    if (canvas.width !== W || canvas.height !== H) this.renderer.setSize(W, H, false);
+    this.post.resize(w, h, W / w);
+    this.aspect = width / height;
     if (this.size[0] === w && this.size[1] === h) return;
     this.size = [w, h];
-    this.aspect = width / height;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(w, h, false);
-    this.post.resize(w, h);
     if (this.water) this.#fit();
   }
 
   #fit() {
     const [w, h] = this.size;
     this.water.resize(Math.round(w * 0.5), Math.round(h * 0.5));
-    this.whale.pointScale.value = h * 1.3;
+    if (this.whale) this.whale.pointScale.value = h * 1.3;
+    this.game?.resize(w);
   }
 
   /** Sitting, breathing, nodding to the beat; the rest comes from the script. `idle` 0 keeps body, head and gaze still. */
@@ -210,7 +287,7 @@ export class Stage {
     return p.z < 1 && Math.abs(p.x) < 1.6 && Math.abs(p.y) < 1.6;
   }
 
-  render(mode, t, clock, { groove = { her: 1, him: 0 }, idle = 1, fade = [0, 0, 0, 0] } = {}) {
+  render(mode, t, clock, { groove = { her: 1, him: 0 }, idle = 1, fade = [0, 0, 0, 0], show = true } = {}) {
     const state = compose(mode, t, clock);
     const { scene, renderer, post } = this;
     renderer.info.reset();
@@ -226,23 +303,32 @@ export class Stage {
     skyUniforms.uSunCol.value.setRGB(...byTime(tod, [[2.9, 1.72, 0.86], [1.5, 0.62, 0.36], [0.03, 0.09, 0.12]])).multiplyScalar(skyUniforms.uGain.value);
     outdoorUniforms.uNight.value = Math.min(1, tod);
     outdoorUniforms.uGround.value = this.water.uniforms.uGround.value = travel % 9600;
+    this.water.update(clock);
     this.land.update(travel, clock);
     this.track.update(travel);
     this.train.open = !!state.open;
     this.train.group.visible = !!state.train;
     this.train.dazzle(this.camera.position, lerp(0.28, 1, Math.min(1, tod)));
-    this.whale.group.visible = whale.visible;
-    this.whale.uniforms.uClock.value = clock;
-    this.whale.uniforms.uPulse.value = Math.exp(-(clock / BEAT % 2) * 1.6) * 0.6;
-    this.whale.group.position.set(...whale.position);
-    this.whale.group.scale.setScalar(whale.scale);
-    this.whale.group.rotation.set(whale.roll, whale.yaw, whale.pitch);
+    if (this.whale) {
+      const { group, uniforms } = this.whale;
+      group.visible = whale.visible;
+      uniforms.uClock.value = clock;
+      uniforms.uPulse.value = Math.exp(-(clock / BEAT % 2) * 1.6) * 0.6;
+      group.position.set(...whale.position);
+      group.scale.setScalar(whale.scale);
+      group.rotation.set(whale.roll, whale.yaw, whale.pitch);
+    }
     const lit = whale.visible ? 1 : 0;
     outdoorUniforms.uGlowPos.value.set(...whale.position, lit * 0.55);
     this.water.uniforms.uGlow.value.set(...whale.position, lit);
 
     // The coach.
-    this.indoor.visible = !!state.cabin;
+    if (this.indoor) this.indoor.visible = !!state.cabin;
+    // Shadows hardly move between two pictures, on the page even less. A cut needs new ones at once.
+    const cut = state.cut !== this.state?.cut || !this.state.cabin || Math.abs(clock - this.#clock) > 0.2;
+    this.#clock = clock;
+    const shadows = state.cabin && (cut || ++this.#shadows % (mode === 'hero' ? 4 : 2) === 0);
+    if (shadows) this.#shadows = 0;
     if (state.cabin) {
       scene.environment = this.environments[state.env];
       scene.environmentIntensity = tod < 1 ? 0.62 : 0.78;
@@ -270,15 +356,21 @@ export class Stage {
       this.pulse.intensity = state.flash * 5;
     }
 
-    const show = state.cabin && state.inside;
-    if (show) {
+    if (state.cabin && state.inside) {
       const open = mode !== 'film' || t >= 31.8;
       if (this.game.open !== open) this.game.draw(open);
       if (this.#faces()) this.game.render(renderer, clock, Math.exp(-(clock / BEAT % 1) * 4));
     }
-    this.laptop.material.color.setScalar(state.screen ? 1.05 : 1.5);
+    if (this.laptop) this.laptop.material.color.setScalar(state.screen ? 1.05 : 1.5);
 
-    if (state.mirror) this.water.reflect(renderer, scene, this.camera, [this.water.mesh, this.sky, this.indoor]);
+    if (state.mirror) {
+      outdoorUniforms.uPlain.value = 1;
+      this.land.simplify(this.camera.position, 0);
+      this.water.reflect(renderer, scene, this.camera, [this.water.mesh, this.sky, this.track.wires, ...(this.indoor ? [this.indoor] : [])]);
+      outdoorUniforms.uPlain.value = 0;
+    }
+    // Trees of the size of a few dozen pixels don't need all of their needles.
+    this.land.simplify(this.camera.position, (13 * this.size[1]) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.fine);
     this.water.uniforms.uUse.value = state.mirror;
 
     const u = post.finalPass.uniforms;
@@ -288,7 +380,9 @@ export class Stage {
     u.uShift.value = 0.0035 + state.flash * 0.03;
     u.uSaturation.value = 1.05;
     u.uFade.value.set(...fade);
-    post.render(scene, this.camera, state);
+    // Not any earlier: the reflection leaves out the coach.
+    if (shadows) renderer.shadowMap.needsUpdate = true;
+    post.render(scene, this.camera, { ...state, show });
     this.state = state;
     return state;
   }

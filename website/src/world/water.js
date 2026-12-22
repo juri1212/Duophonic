@@ -3,6 +3,12 @@ import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
 
 export const WATER = -15;
 
+/** Drifting waves, from long to short: wave vector, then phase (set for every frame) and length. */
+const waves = Array.from({ length: 17 }, (_, i) => {
+  const length = 34 * 0.74 ** i, angle = 0.6 + i * 2.399, k = (Math.PI * 2) / length;
+  return new THREE.Vector4(Math.cos(angle) * k, Math.sin(angle) * k, 0, length);
+});
+
 /** The sea, with a planar reflection of the train, the viaduct and the islands. */
 export class Water {
   constructor() {
@@ -12,28 +18,33 @@ export class Water {
     this.uniforms = {
       ...skyUniforms,
       tMirror: { value: this.target.texture }, uMirror: { value: this.matrix }, uUse: { value: 1 }, uGround: { value: 0 },
-      uGlow: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uGlow: { value: new THREE.Vector4(0, 0, 0, 0) }, uWaves: { value: waves },
     };
     const material = new THREE.ShaderMaterial({
       vertexShader: /* glsl */ `
-        uniform mat4 uMirror; varying vec4 vM; varying vec3 vP;
-        void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vM = uMirror * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        uniform mat4 uMirror; varying vec4 vM; varying vec3 vP; flat varying vec3 vUp;
+        ${skyGLSL}
+        void main() {
+          // The same for all of the water, so it is only looked up here.
+          vUp = skyColor(vec3(0., 1., .01), 7.);
+          vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vM = uMirror * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
-        varying vec4 vM; varying vec3 vP;
-        uniform sampler2D tMirror; uniform float uUse, uGround; uniform vec4 uGlow;
+        varying vec4 vM; varying vec3 vP; flat varying vec3 vUp;
+        uniform sampler2D tMirror; uniform float uUse, uGround; uniform vec4 uGlow, uWaves[17];
         ${noiseGLSL}
         ${skyGLSL}
-        // Sum of drifting waves with their exact slopes; the smallest ones fade out before they alias.
+        // Sum of the waves with their exact slopes; the smallest ones fade out before they alias.
         vec2 waves(vec2 p, float dist) {
-          vec2 s = vec2(0.); float len = 34., amp = .045, a = .6;
+          vec2 s = vec2(0.); float amp = .045 / 6.2831853;
           for (int i = 0; i < 17; i++) {
-            vec2 d = vec2(cos(a), sin(a)); float k = 6.2831853 / len;
-            float fade = 1. - smoothstep(len * 22., len * 90., dist);
-            float ph = dot(p, d) * k + uClock * sqrt(9.8 * k) * .8 + float(i) * 1.7;
-            float w = exp(sin(ph) - 1.);
-            s += d * w * cos(ph) * amp * fade;
-            p += d * w * len * .02;
-            len *= .74; amp *= .985; a += 2.399;
+            vec4 wave = uWaves[i];
+            // All that follow are shorter still.
+            if (dist > wave.w * 90.) break;
+            float fade = 1. - smoothstep(wave.w * 22., wave.w * 90., dist);
+            float ph = dot(p, wave.xy) + wave.z, w = exp(sin(ph) - 1.) * wave.w;
+            s += wave.xy * (w * cos(ph) * amp * fade);
+            p += wave.xy * (w * wave.w * .0031831);
+            amp *= .985;
           }
           return s;
         }
@@ -51,8 +62,7 @@ export class Water {
           vec3 mirror = mix(sky, m.rgb, m.a * uUse);
           float fres = .02 + .98 * pow(1. - clamp(dot(n, v), 0., 1.), 5.);
           fres = mix(fres, min(fres, .55), rough * .5);
-          vec3 up = skyColor(vec3(0., 1., .01), 7.);
-          vec3 body = up * vec3(.03, .1, .12) + uSunCol * vec3(.002, .02, .02) * (.5 + s.x * 4.);
+          vec3 body = vUp * vec3(.03, .1, .12) + uSunCol * vec3(.002, .02, .02) * (.5 + s.x * 4.);
           vec3 c = mix(body, mirror, fres);
           float sp = max(dot(normalize(reflect(-v, normalize(vec3(-s.x * 1.3, 1., -s.y * 1.3)))), uSunDir), 0.);
           c += uSunCol * (pow(sp, mix(900., 160., rough)) * mix(7., 1.1, rough) + pow(sp, 40.) * .1);
@@ -68,6 +78,10 @@ export class Water {
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.position.y = WATER;
     this.mesh.renderOrder = -5;
+  }
+
+  update(clock) {
+    waves.forEach((wave, i) => { wave.z = (clock * Math.sqrt((9.8 * Math.PI * 2) / wave.w) * 0.8 + i * 1.7) % (Math.PI * 2); });
   }
 
   resize(width, height) { this.target.setSize(Math.max(8, Math.round(width)), Math.max(8, Math.round(height))); }

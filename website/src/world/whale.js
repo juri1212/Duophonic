@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { noiseGLSL } from './sky.js';
+import { noiseGLSL, noiseUniforms } from './sky.js';
 import { random } from './land.js';
 
 // Half width, back and belly along the body, from the snout (0) to the tail stock (1); a humpback's proportions.
@@ -74,7 +74,7 @@ let shared;
 export class Whale {
   constructor({ plankton = 900 } = {}) {
     shared ??= whaleGeometry();
-    this.uniforms = { uClock: { value: 0 }, uGlow: { value: 1 }, uPulse: { value: 0 }, uAmbient: { value: new THREE.Color(0.02, 0.05, 0.08) }, uFade: { value: 1 } };
+    this.uniforms = { ...noiseUniforms, uClock: { value: 0 }, uGlow: { value: 1 }, uPulse: { value: 0 }, uAmbient: { value: new THREE.Color(0.02, 0.05, 0.08) }, uFade: { value: 1 } };
     const swim = /* glsl */ `
       uniform float uClock;
       vec3 swim(vec3 p, float fin) {
