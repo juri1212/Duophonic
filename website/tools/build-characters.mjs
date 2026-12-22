@@ -5,8 +5,8 @@
 //
 // The sources are ~90 MB each: an FBX with 175 facial shapes and uncompressed 2K textures. This
 // keeps the shapes the film plays, splits the mesh by material, retouches the clothes and
-// compresses everything to 1.1 MB for her and 1.5 MB for him, whose curls take half of that. With the textures for
-// small screens (public/models/small), where the originals would be scaled down anyway, it is 0.6 MB and 1.1 MB.
+// compresses everything to 1.1 MB for her and 1.4 MB for him, whose curls take half of that. With the textures for
+// small screens (public/models/small), where the originals would be scaled down anyway, it is 0.5 MB and 0.9 MB.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -276,7 +276,8 @@ async function build(name, { avatar, prefix, head = { avatar, prefix }, look }) 
     report.push(`${part} ${order.length}v/${index.length / 3}t`);
   }
 
-  await document.transform(unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13 }));
+  // `high` stores a normal as a point on an octahedron, in two bytes instead of six. That makes both files a quarter smaller.
+  await document.transform(unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeTexcoord: 13 }));
   const io = new NodeIO().registerExtensions([KHRMeshQuantization, EXTMeshoptCompression])
     .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
   const file = `${root}public/models/${name}.glb`;
