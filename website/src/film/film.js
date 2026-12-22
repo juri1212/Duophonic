@@ -1,4 +1,4 @@
-import { CABIN, SEATS } from '../cabin/cabin.js';
+import { CABIN, SEATS } from '../cabin/sizes.js';
 import { END, FLIP, SPEED, clamp, smooth } from './time.js';
 
 const F = CABIN.floor;

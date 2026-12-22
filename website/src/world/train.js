@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CABIN } from '../cabin/cabin.js';
-import { merge, outdoorMaterial, paint } from './land.js';
+import { CABIN } from '../cabin/sizes.js';
+import { outdoorMaterial } from './land.js';
+import { merge, paint } from './paint.js';
 
 const PITCH = 26, LENGTH = 25.4;
 /** The end coach: where its nose ends, and how far back from there the body is as wide and high as the other coaches. */

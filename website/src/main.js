@@ -3,6 +3,7 @@ import '@fontsource-variable/figtree/wght.css';
 import { Pace } from './film/pace.js';
 import { BEAT, END, FLIP, clamp, smooth } from './film/time.js';
 import { createPanel } from './panel.js';
+import { shapes } from './shapes/index.js';
 import { Sound } from './sound.js';
 import { createVoices } from './voices.js';
 
@@ -39,11 +40,12 @@ function screen(name) {
 let loading;
 function load() {
   loading ??= (async () => {
+    const made = shapes();
     const { Stage } = await import('./film/stage.js');
     const stage = film.stage = new Stage(canvas);
     canvas.addEventListener('webglcontextlost', () => fail('The graphics are gone.'));
     fit();
-    const titled = stage.load(base, progress);
+    const titled = stage.load(base, made, progress);
     // The music waits until the pictures are through. On the page, only the switch for the sound asks for it.
     stage.fetched.then(async () => { for (const pieces of [['intro', 'hold'], ['drop', 'page']]) if (film.mode !== 'hero') await sound.load(...pieces); }, () => {});
     await titled;

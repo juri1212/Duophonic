@@ -29,10 +29,11 @@ const stills = [
 async function shoot(stills) {
   const { Stage } = await import('/src/film/stage.js');
   const { END } = await import('/src/film/time.js');
+  const { shapes } = await import('/src/shapes/index.js');
   const canvas = document.querySelector('canvas'), stage = new Stage(canvas), { post, camera } = stage;
   const offset = camera.setViewOffset, rad = Math.PI / 360;
   stage.resize(1600, 1000, 1);
-  await stage.load('/');
+  await stage.load('/', shapes());
   await stage.whole;
   // Vignette and fringes belong to the window; the styles add the first and nobody misses the second. Grain only costs bytes.
   const { uVignette, uGrain, uShift } = post.finalPass.uniforms;

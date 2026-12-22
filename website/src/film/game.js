@@ -17,7 +17,7 @@ export function drawMark(c, x, y, size, color) {
 
 /** What she is playing: "Nightwhale", drawn into the notebook's display. */
 export class Game {
-  constructor() {
+  constructor(whale) {
     this.target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 });
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 400);
@@ -46,7 +46,7 @@ export class Game {
         }`,
       uniforms: { ...noiseUniforms, uClock: this.clock }, side: THREE.BackSide, depthWrite: false,
     }));
-    this.whale = new Whale({ plankton: 500 });
+    this.whale = new Whale(whale, { plankton: 500 });
     this.whale.group.scale.setScalar(10);
     this.whale.uniforms.uClock = this.clock;
     this.whale.body.material.uniforms.uClock = this.clock;
