@@ -11,7 +11,11 @@ Easily send macOS audio to two outputs at once — perfect for parties, demos, o
 |---:|:---|:---|
 | <img src="docs/images/main-view.png" alt="Main UI" width="440" /> | <img src="docs/images/main-view-expanded.png" alt="Main UI" width="440" /> | <img src="docs/images/settings-view.png" alt="Settings UI" width="440" /> |
 
+**[Website](https://duophonic.be4th.com/)** · **[Mac App Store](https://apps.apple.com/app/id6836431356)**
+
 ## Quick Download & Install
+
+Get it free from the [Mac App Store](https://apps.apple.com/app/id6836431356), or download it from GitHub.
 
 One-liner for lazy folks:
 

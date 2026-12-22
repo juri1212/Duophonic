@@ -1,6 +1,6 @@
 # Mac App Store listing
 
-Everything the App Store product page needs. The folder follows the layout of [fastlane `deliver`](https://docs.fastlane.tools/actions/deliver/), which uploads it to App Store Connect (see [Uploading](#uploading)).
+Duophonic has been [in the Mac App Store](https://apps.apple.com/app/id6836431356) since 22 December 2026. This folder has everything its product page needs. The folder follows the layout of [fastlane `deliver`](https://docs.fastlane.tools/actions/deliver/), which uploads it to App Store Connect (see [Uploading](#uploading)).
 
 ```
 appstore/
@@ -39,10 +39,13 @@ The App Store shows the first three screenshots in search results, so the most i
 | Promotional text | Movie night on a train? … | 170 |
 | Keywords | multi-output, dual, output, bluetooth, … | 100 bytes |
 | Primary / secondary category | Utilities / Music | |
+| Marketing URL | https://duophonic.be4th.com/ | |
+| Support URL | GitHub issues | |
 
 - **Name and subtitle carry the most search weight.** "Share Audio" and "two headphones at once" ("zwei Kopfhörer gleichzeitig") are what people type when they look for this. The keywords don't repeat any of their words, because the App Store already indexes the name and subtitle.
 - **No Apple trademarks in the name, subtitle or keywords, not even "Mac".** App Review rejects "AirPods" there (guidelines 2.3.7 and 5.2.5), and it rejected 1.0 for the subtitle "Two headphones, one Mac". Saying it works with AirPods, or plays your Mac's sound, in the description and promotional text is fine.
 - **Promotional text** can be changed at any time without a new app version. Use it for seasonal hooks, such as travel or holidays.
+- **The marketing URL is the [website](../website/README.md)**, which the product page links to. A change to it only reaches the App Store with a new app version.
 - **The description makes no claims beyond the README.** It deliberately doesn't promise AirPlay, whose latency hasn't been tested with a multi-output device. It lists the limitations up front, which helps prevent one-star reviews.
 
 ## App Store Connect questionnaire
@@ -71,11 +74,15 @@ APP_STORE_CONNECT_API_KEY="$(cat AuthKey_XXXX.p8)" APP_STORE_CONNECT_KEY_ID=XXXX
   APP_STORE_CONNECT_ISSUER_ID=… bundle exec scripts/upload-app-store-listing.sh [version]
 ```
 
+Every version after 1.0 also needs a "What's New" text. Before tagging a release, write it to `metadata/en-US/release_notes.txt` and `metadata/de-DE/release_notes.txt`, or enter it in App Store Connect.
+
+While no version is editable in App Store Connect, which is the case once a version is released, running the workflow without a version fails. Edit the promotional text in App Store Connect then, and here too, so that the next upload doesn't undo it.
+
 App privacy, age rating, pricing and availability aren't part of the upload. They're set once in App Store Connect and carry over to later versions.
 
 ## Before submitting
 
-These steps need the paid Apple Developer Program membership:
+Step 1 is done, and a release tag takes care of step 2. These steps need the paid Apple Developer Program membership:
 
 1. Register the bundle ID `com.juri1212.Duophonic` and create the app record in App Store Connect (platform macOS, primary language English (U.S.)).
 2. Archive with Product → Archive and upload. The GitHub release workflow builds Developer ID builds for direct download. Those can't go to the App Store, which needs Apple Distribution signing.
