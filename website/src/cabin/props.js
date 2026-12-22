@@ -18,7 +18,7 @@ const shadowed = (geometry, material) => {
 };
 
 /** Over-ear headphones with aluminum cups and a knit canopy, centered between the ears. */
-export function headphones({ width = 0.074, color = '#e8623d', canopy = '#c98468' }) {
+export function headphones({ width = 0.074, color = '#e8623d', canopy = '#c98468', cushion = '#6e2c1e' }) {
   const group = new THREE.Group();
   const cups = [], cushions = [], steel = [], liners = [];
   const cup = (s) => {
@@ -78,7 +78,7 @@ export function headphones({ width = 0.074, color = '#e8623d', canopy = '#c98468
   group.add(
     shadowed(join(cups), standard({ color, roughness: 0.46, metalness: 0.45 })),
     shadowed(join(steel), standard({ color: '#a9adb0', roughness: 0.3, metalness: 1 })),
-    shadowed(join(cushions), standard({ color: canopy, roughness: 0.95 })),
+    shadowed(join(cushions), standard({ color: cushion, roughness: 0.95 })),
     shadowed(join(liners), standard({ color: '#3a2a26', roughness: 1, side: THREE.DoubleSide })),
     shadowed(sheet, standard({ color: canopy, roughness: 0.9, side: THREE.DoubleSide })),
   );
