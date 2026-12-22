@@ -49,7 +49,7 @@ The stills in `public/images` are frames of the film. The ones of the title and 
 
 ## Deployment
 
-The [Website workflow](../.github/workflows/website.yml) builds the page for every pull request that changes it. To publish it to GitHub Pages, run the workflow by hand (Actions → Website → Run workflow) on `main`.
+The [Website workflow](../.github/workflows/website.yml) builds the page for every pull request that changes it, and publishes it to GitHub Pages when the change lands on `main`. To publish without a change, run the workflow by hand (Actions → Website → Run workflow) on `main`.
 
 ## GitHub or App Store
 
@@ -58,6 +58,6 @@ The download buttons in the header, the hero and at the end of the page are the 
 - **Empty**: "Get it on GitHub", to the install steps in the repository's README.
 - **The app's number**: Apple's Mac App Store badge, to the app in the store. The descriptions for search engines and link previews change with it.
 
-Fill it in once Apple has approved the app, since the store link doesn't work before that. The number is the "Apple ID" under App Information in App Store Connect. Then publish the page again.
+Fill it in once Apple has approved the app, since the store link doesn't work before that. The number is the "Apple ID" under App Information in App Store Connect. The page is published again once the change is on `main`.
 
 `public/images/mac-app-store.svg` is Apple's official badge and has to stay unchanged.

@@ -1,14 +1,19 @@
 name: Website
 
-# Builds the launch page in website/ for every pull request that changes it.
+# Builds the launch page in website/ for every pull request that changes it, and publishes it to
+# GitHub Pages when such a change lands on main.
 #
-# Publishing to GitHub Pages is done by hand: Actions → Website → Run workflow, on main.
+# To publish without a change: Actions → Website → Run workflow, on main.
 
 on:
-  pull_request:
-    paths:
+  push:
+    branches:
+      - main
+    paths: &website
       - 'website/**'
       - '.github/workflows/website.yml'
+  pull_request:
+    paths: *website
   workflow_dispatch: {}
 
 permissions:
@@ -46,14 +51,14 @@ jobs:
         run: npm run build
 
       - name: Upload the page
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: website/dist
 
   deploy:
     name: Publish to GitHub Pages
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
