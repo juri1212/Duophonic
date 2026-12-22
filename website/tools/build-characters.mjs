@@ -1,6 +1,7 @@
 // Builds the two passengers (public/models/*.glb) from Microsoft Rocketbox avatars (MIT license).
 //
-//   node tools/build-characters.mjs
+//   node tools/build-characters.mjs         both
+//   node tools/build-characters.mjs her     only one of them
 //
 // The sources are ~90 MB each: an FBX with 175 facial shapes and uncompressed 2K textures. This
 // keeps the shapes the film plays, splits the mesh by material, retouches the clothes and
@@ -14,6 +15,7 @@ import { meshopt, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import * as THREE from 'three';
+import { retouchHead, retouchStrands, retouchTee, smooth, style } from './her.mjs';
 
 // FBXLoader only touches the DOM to start loading textures, which are handled here instead.
 globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }) };
@@ -25,8 +27,8 @@ const cache = `${root}.work/cache/`;
 const source = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Adults/';
 
 const people = {
-  her: { avatar: 'Female_Adult_08', prefix: 'f008', retouch: retouchTee },
-  him: { avatar: 'Male_Adult_08', prefix: 'm014', retouch: retouchShirt },
+  her: { avatar: 'Female_Adult_08', prefix: 'f008', retouch: { head: retouchHead, body: retouchTee, hair: retouchStrands }, style },
+  him: { avatar: 'Male_Adult_08', prefix: 'm014', retouch: { body: retouchShirt } },
 };
 
 /** The film's facial controls, each a sum of source shapes. */
@@ -69,29 +71,6 @@ function decodeTGA(bytes) {
   return { data, info: { width, height, channels } };
 }
 
-const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
-
-/** Removes the print from her tee and turns the grey cotton into a warm off-white. */
-function retouchTee({ data, info: { width: w, height: h } }) {
-  const copy = Buffer.from(data);
-  for (let y = Math.round(0.44 * h); y < 0.65 * h; y++) {
-    for (let x = Math.round(0.41 * w); x < 0.59 * w; x++) {
-      const u = x / w, v = y / h;
-      const m = smooth(0.42, 0.44, u) * (1 - smooth(0.565, 0.585, u)) * smooth(0.455, 0.475, v) * (1 - smooth(0.615, 0.635, v));
-      const from = ((y + Math.round(0.118 * h)) * w + x) * 3, to = (y * w + x) * 3;
-      for (let c = 0; c < 3; c++) data[to + c] = copy[to + c] * (1 - m) + copy[from + c] * m;
-    }
-  }
-  for (let y = 0; y < 0.757 * h; y++) {
-    for (let x = Math.round(0.334 * w); x < 0.666 * w; x++) {
-      const i = (y * w + x) * 3;
-      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-      const grey = 1 - smooth(14, 34, Math.max(r, g, b) - Math.min(r, g, b));
-      [1.5, 1.38, 1.24].forEach((k, c) => { data[i + c] = Math.min(245, data[i + c] * (1 + (k - 1) * grey)); });
-    }
-  }
-}
-
 /** Dyes his light blue shirt petrol. */
 function retouchShirt({ data }) {
   for (let i = 0; i < data.length; i += 3) {
@@ -119,6 +98,17 @@ function toRoughness({ data, info }, low, high) {
   return { data: out, info: { ...info, channels: 3 } };
 }
 
+/** Numbers the corners so that those at the same place share one. */
+function weld(positions) {
+  const places = new Map(), ids = new Uint32Array(positions.length / 3);
+  for (let i = 0; i < ids.length; i++) {
+    const key = [0, 1, 2].map((k) => Math.round(positions[i * 3 + k] * 500)).join();
+    if (!places.has(key)) places.set(key, places.size);
+    ids[i] = places.get(key);
+  }
+  return { ids, count: places.size };
+}
+
 function smoothNormals(positions, ids, count) {
   const sums = new Float64Array(count * 3);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -134,7 +124,7 @@ function smoothNormals(positions, ids, count) {
   return sums;
 }
 
-async function build(name, { avatar, prefix, retouch }) {
+async function build(name, { avatar, prefix, retouch, style }) {
   const bytes = await fetchCached(`${avatar}/Export/${avatar}_facial.fbx`);
   const scene = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
   scene.updateMatrixWorld(true);
@@ -174,7 +164,7 @@ async function build(name, { avatar, prefix, retouch }) {
   skin.setInverseBindMatrices(accessor('MAT4', inverses));
 
   // The mesh's rest shape in the bones' rest pose, in case the file stores a different bind pose.
-  const rest = geometry.attributes.position.array.slice();
+  let rest = geometry.attributes.position.array.slice();
   const v = new THREE.Vector3(), w = new THREE.Vector3(), m = new THREE.Matrix4(), acc = new THREE.Vector3();
   let moved = 0;
   for (let i = 0; i < rest.length / 3; i++) {
@@ -193,8 +183,17 @@ async function build(name, { avatar, prefix, retouch }) {
 
   // The file's own up axis differs; directions need the same rotation as the positions.
   const linear = new THREE.Matrix3().setFromMatrix4(mesh.bindMatrix), turn = new THREE.Matrix3().getNormalMatrix(mesh.bindMatrix);
-  const normals = geometry.attributes.normal.array.slice();
+  let normals = geometry.attributes.normal.array.slice();
   for (let i = 0; i < normals.length; i += 3) v.fromArray(normals, i).applyMatrix3(turn).normalize().toArray(normals, i);
+
+  // A new haircut adds triangles and a new face moves some; the facial shapes play on top of both.
+  let { uv: { array: uv }, skinIndex: { array: joints }, skinWeight: { array: weight } } = geometry.attributes, { groups } = geometry;
+  if (style) {
+    const before = weld(rest), old = smoothNormals(rest, before.ids, before.count);
+    ({ rest, normals, uv, joints, weight, groups } = style({ rest, normals, uv, joints, weight, groups, ids: before.ids, materials, bones: skeleton.bones.map((bone) => bone.name), places: skeleton.bones.map((bone) => bone.getWorldPosition(new THREE.Vector3())) }));
+    const now = smoothNormals(rest.subarray(0, before.ids.length * 3), before.ids, before.count);
+    before.ids.forEach((id, i) => v.fromArray(normals, i * 3).add(w.fromArray(now, id * 3)).sub(w.fromArray(old, id * 3)).normalize().toArray(normals, i * 3));
+  }
 
   // Facial shapes as sums of the source shapes.
   const morphs = Object.entries(shapes).map(([key, parts]) => {
@@ -203,35 +202,31 @@ async function build(name, { avatar, prefix, retouch }) {
       const index = Object.entries(morphTargetDictionary).find(([k]) => k.endsWith(`_${part}`) && k.includes('AK_'))?.[1];
       if (index === undefined) throw new Error(`Missing shape ${part}`);
       const { array } = geometry.morphAttributes.position[index];
-      for (let i = 0; i < sum.length; i++) sum[i] += array[i];
+      for (let i = 0; i < array.length; i++) sum[i] += array[i];
     }
     for (let i = 0; i < sum.length; i += 3) v.fromArray(sum, i).applyMatrix3(linear).toArray(sum, i);
     return { key, sum };
   });
 
   // Normals follow the shapes, so smiles catch the light.
-  const byPosition = new Map(), ids = new Uint32Array(rest.length / 3);
-  for (let i = 0; i < ids.length; i++) {
-    const key = [0, 1, 2].map((k) => Math.round(rest[i * 3 + k] * 500)).join();
-    if (!byPosition.has(key)) byPosition.set(key, byPosition.size);
-    ids[i] = byPosition.get(key);
-  }
-  const baseNormals = smoothNormals(rest, ids, byPosition.size);
+  const { ids, count } = weld(rest), baseNormals = smoothNormals(rest, ids, count);
   for (const morph of morphs) {
-    morph.normals = smoothNormals(rest.map((x, i) => x + morph.sum[i]), ids, byPosition.size);
+    morph.normals = smoothNormals(rest.map((x, i) => x + morph.sum[i]), ids, count);
     for (let i = 0; i < morph.normals.length; i++) morph.normals[i] -= baseNormals[i];
   }
 
   const tga = (part) => fetchCached(`${avatar}/Textures/${prefix}_${part}.tga`).then(decodeTGA);
   const [headColor, headNormal, headSpecular, bodyColor, bodyNormal, bodySpecular, opacity] = await Promise.all(
     ['head_color', 'head_normal', 'head_specular', 'body_color', 'body_normal', 'body_specular', 'opacity_color'].map(tga));
-  retouch(bodyColor);
+  retouch.head?.(headColor);
+  retouch.body?.(bodyColor);
+  retouch.hair?.(opacity);
   const [headMap, headN, headR, bodyMap, bodyN, bodyR, hairMap] = await Promise.all([
     texture(document, 'head', headColor, 2048), texture(document, 'headNormal', headNormal, 1024, { webp: { quality: 88 } }),
     texture(document, 'headRough', toRoughness(headSpecular, 0.34, 0.68), 512),
     texture(document, 'body', bodyColor, 1536), texture(document, 'bodyNormal', bodyNormal, 1024, { webp: { quality: 86 } }),
     texture(document, 'bodyRough', toRoughness(bodySpecular, 0.5, 0.95), 512),
-    texture(document, 'hair', opacity, 1024),
+    texture(document, 'hair', opacity, style ? 1536 : 1024, style && { webp: { quality: 70, alphaQuality: 75 } }),
   ]);
   const material = {
     head: document.createMaterial('head').setBaseColorTexture(headMap).setNormalTexture(headN).setMetallicRoughnessTexture(headR),
@@ -240,13 +235,12 @@ async function build(name, { avatar, prefix, retouch }) {
   };
   Object.values(material).forEach((x) => x.setMetallicFactor(0));
 
-  const { uv, skinIndex, skinWeight } = geometry.attributes;
   const report = [];
   for (const [slot, part] of materials.entries()) {
     const vertices = new Map(), order = [], index = [];
-    for (const group of geometry.groups.filter((g) => g.materialIndex === slot)) {
+    for (const group of groups.filter((g) => g.materialIndex === slot)) {
       for (let i = group.start; i < group.start + group.count; i++) {
-        const key = `${ids[i]}|${[0, 1, 2].map((k) => normals[i * 3 + k].toFixed(2))}|${uv.array[i * 2].toFixed(5)},${uv.array[i * 2 + 1].toFixed(5)}`;
+        const key = `${ids[i]}|${[0, 1, 2].map((k) => normals[i * 3 + k].toFixed(2))}|${uv[i * 2].toFixed(5)},${uv[i * 2 + 1].toFixed(5)}`;
         if (!vertices.has(key)) { vertices.set(key, order.length); order.push(i); }
         index.push(vertices.get(key));
       }
@@ -256,9 +250,9 @@ async function build(name, { avatar, prefix, retouch }) {
       order.forEach((i, o) => { for (let k = 0; k < size; k++) out[o * size + k] = array[i * size + k] * scale; });
       return out;
     };
-    const flipped = pick(uv.array, 2);
+    const flipped = pick(uv, 2);
     for (let i = 1; i < flipped.length; i += 2) flipped[i] = 1 - flipped[i];
-    const weights = pick(skinWeight.array, 4);
+    const weights = pick(weight, 4);
     for (let i = 0; i < weights.length; i += 4) {
       const sum = weights[i] + weights[i + 1] + weights[i + 2] + weights[i + 3];
       for (let k = 0; k < 4; k++) weights[i + k] /= sum;
@@ -268,7 +262,7 @@ async function build(name, { avatar, prefix, retouch }) {
       .setAttribute('POSITION', accessor('VEC3', pick(rest, 3, 0.01)))
       .setAttribute('NORMAL', accessor('VEC3', pick(normals, 3)))
       .setAttribute('TEXCOORD_0', accessor('VEC2', flipped))
-      .setAttribute('JOINTS_0', accessor('VEC4', new Uint8Array(pick(skinIndex.array, 4))))
+      .setAttribute('JOINTS_0', accessor('VEC4', new Uint8Array(pick(joints, 4))))
       .setAttribute('WEIGHTS_0', accessor('VEC4', weights));
     const glMesh = document.createMesh(part);
     if (part !== 'body') {
@@ -295,4 +289,5 @@ async function build(name, { avatar, prefix, retouch }) {
   console.log(name, report.join(', '), `bind offset ${moved.toFixed(3)} cm`, `${Math.round(out.length / 1024)} KB`);
 }
 
-await Promise.all(Object.entries(people).map(([name, person]) => build(name, person)));
+const only = process.argv.slice(2);
+await Promise.all(Object.entries(people).filter(([name]) => !only.length || only.includes(name)).map(([name, person]) => build(name, person)));

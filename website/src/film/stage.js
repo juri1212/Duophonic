@@ -153,11 +153,12 @@ export class Stage {
       ch.gaze(jump(1) * 0.05 * idle + a.yaw * 0.12, jump(2) * 0.03 * idle + a.pitch * 0.35);
       const cycle = 3.7 + seed * 0.2, since = (clock + seed * 1.1) % cycle;
       const blink = Math.max(0, 1 - Math.abs(since - 0.09) / 0.085);
-      const { brow, jaw } = a, smile = a.smile * 1.15;
+      // She smiles with her lips almost closed.
+      const soft = who === 'her' ? 0.35 : 1, { brow } = a, jaw = a.jaw * lerp(1, soft, 0.6), smile = a.smile * (who === 'her' ? 0.8 : 1.15);
       const joy = THREE.MathUtils.smoothstep(smile, 0.75, 1.1), down = Math.max(0, a.pitch);
       ch.express({
         blink: Math.min(1, blink + down * 0.9 * (1 - blink)), smileL: smile * 1.02, smileR: smile * 0.94, cheek: smile * 0.6, squint: smile * 0.3, dimple: smile * 0.3,
-        upperUp: joy * 0.42, lowerDown: joy * 0.3, jaw: Math.max(jaw * 0.55, joy * 0.13), browOuter: brow * 0.75, browInner: brow * 0.6, wide: brow * (who === 'her' ? 0.35 : 0.15) * (1 - blink), lookDown: down * 1.6,
+        upperUp: joy * 0.42 * soft, lowerDown: joy * 0.3 * soft, jaw: Math.max(jaw * 0.55, joy * 0.13 * soft), browOuter: brow * 0.75, browInner: brow * 0.6, wide: brow * (who === 'her' ? 0.35 : 0.15) * (1 - blink), lookDown: down * 1.6,
       });
     }
     const tap = (k) => Math.max(0, Math.sin(clock * 5.3 + k * 2.1) * Math.sin(clock * 1.9 + k)) * 0.12;

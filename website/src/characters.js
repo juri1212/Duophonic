@@ -34,8 +34,12 @@ function skin(material, eyes) {
   return material;
 }
 
-/** Soft edges for hair: how much of the pixel the strands cover, from eight samples, instead of a hard cut. */
-function strands(material) {
+/**
+ * Soft edges for hair: how much of the pixel the strands cover, from eight samples, instead of a hard cut.
+ * `lengths`: where in the picture the strands over her shoulders are (tools/her.mjs). They twist, so
+ * their shading goes from one side to the other without a step.
+ */
+function strands(material, lengths) {
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', /* glsl */ `
       vec2 sx = dFdx( vMapUv ), sy = dFdy( vMapUv );
@@ -46,8 +50,16 @@ function strands(material) {
       }
       diffuseColor.a = cover / 8.;
       if ( diffuseColor.a < .05 ) discard;`);
+    if (!lengths) return;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', /* glsl */ `
+      #include <normal_fragment_begin>
+      if ( vMapUv.x > ${lengths[0]} && vMapUv.x < ${lengths[2]} && vMapUv.y > ${lengths[1]} && vMapUv.y < ${lengths[3]} ) {
+        vec3 eye = normalize( vViewPosition );
+        normal *= faceDirection;
+        normal = normalize( normal - 2. * min( dot( normal, eye ), 0. ) * eye );
+      }`);
   };
-  material.customProgramCacheKey = () => 'strands';
+  material.customProgramCacheKey = () => `strands ${lengths}`;
 }
 
 /** Two-bone arms, finger curls and gaze on top of a Biped skeleton in its A-pose. */
@@ -76,9 +88,9 @@ export class Character {
         if (kind === 'hair') {
           m.alphaToCoverage = true;
           m.alphaTest = 0.32;
-          strands(m);
-          m.roughness = 0.62;
-          m.color.set(name === 'her' ? '#b5a59b' : '#d8ccc4');
+          strands(m, name === 'her' && [0.69, 0.01, 0.806, 0.605]);
+          m.roughness = name === 'her' ? 0.74 : 0.62;
+          m.color.set(name === 'her' ? '#f0e8e2' : '#d8ccc4');
           m.side = THREE.DoubleSide;
           m.shadowSide = THREE.DoubleSide;
           o.renderOrder = 2;
