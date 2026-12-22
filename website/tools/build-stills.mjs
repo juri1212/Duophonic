@@ -33,16 +33,18 @@ async function shoot(stills) {
   const offset = camera.setViewOffset, rad = Math.PI / 360;
   stage.resize(1600, 1000, 1);
   await stage.load('/');
+  await stage.whole;
   // Vignette and fringes belong to the window; the styles add the first and nobody misses the second. Grain only costs bytes.
   const { uVignette, uGrain, uShift } = post.finalPass.uniforms;
   uVignette.value = uGrain.value = 0;
   const render = post.render.bind(post);
   for (const { name, mode, cut: [x, y, w, h], scale, like, zoom } of stills) {
-    stage.resize(w * scale, h * scale, 1);
+    // Twice the size, for edges as fine as on a dense display.
+    stage.resize(w * scale, h * scale, 2);
     // The shot as it is on a wide window; the cut replaces what that window would show of it.
     stage.aspect = 1.6;
     camera.setViewOffset = camera.clearViewOffset = () => offset.call(camera, 1.6, 1, x + 0.8, y + 0.5, w, h);
-    stage.whale.pointScale.value = scale * zoom * 1.3;
+    stage.whale.pointScale.value = 2 * scale * zoom * 1.3;
     const blur = (like * zoom) / w;
     post.lensPass.uniforms.uMax.value = 0.016 * blur;
     post.render = (scene, view, state) => {
@@ -76,8 +78,10 @@ const server = await createServer({
         }
         const name = request.url.slice(1), chunks = [];
         for await (const chunk of request) chunks.push(chunk);
-        if (stills.some((still) => still.name === name)) {
-          const file = await sharp(Buffer.concat(chunks)).webp({ quality: 80, effort: 6 }).toBuffer();
+        const still = stills.find((each) => each.name === name);
+        if (still) {
+          const [,, w, h] = still.cut;
+          const file = await sharp(Buffer.concat(chunks)).resize(Math.round(w * still.scale), Math.round(h * still.scale)).webp({ quality: 80, effort: 6 }).toBuffer();
           writeFileSync(`${root}public/images/${name}.webp`, file);
           console.log(name, `${Math.round(file.length / 1024)} KB`);
         }
