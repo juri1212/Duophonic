@@ -31,7 +31,7 @@ function downloadLinks() {
   };
 }
 
-/** Lets the page fetch the film's code and its first sky right away. */
+/** Lets the page fetch the film's code and its first sky right away, and work out the landscape. */
 function firstNeeds() {
   return {
     name: 'first-needs',
@@ -40,8 +40,13 @@ function firstNeeds() {
       handler: (html, { bundle }) => {
         const code = Object.values(bundle ?? {}).find(({ type, name }) => type === 'chunk' && name === 'stage');
         const links = [{ rel: 'preload', as: 'fetch', href: './sky/golden.avif' }];
-        if (code) links.push({ rel: 'modulepreload', href: `./${code.fileName}` });
-        return html.replace('%FIRST%', JSON.stringify(links));
+        // What it shares with others is in files of its own; the page's code is on its way already.
+        const shared = (code?.imports ?? []).filter((file) => !bundle[file].isEntry);
+        for (const file of code ? [code.fileName, ...shared] : []) links.push({ rel: 'modulepreload', href: `./${file}` });
+        // Taken over by src/shapes/index.js, which starts it itself while developing.
+        const worker = Object.keys(bundle ?? {}).find((file) => /^assets\/worker-[^/]+\.js$/.test(file));
+        const start = worker ? `try { (window.early = new Worker('./${worker}')).onerror = () => { window.early.failed = true; }; } catch {}` : '';
+        return html.replace('%FIRST%', JSON.stringify(links)).replace('%WORKER%', () => start);
       },
     },
   };

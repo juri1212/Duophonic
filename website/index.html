@@ -30,6 +30,7 @@
       document.documentElement.classList.add('at-title');
       // What the film needs first, without waiting for the script that asks for it.
       for (const link of %FIRST%) document.head.append(Object.assign(document.createElement('link'), { crossOrigin: '', fetchPriority: 'low' }, link));
+      %WORKER%
     }
   </script>
   <noscript><style>

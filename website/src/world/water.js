@@ -1,7 +1,6 @@
 import * as THREE from 'three';
+import { WATER } from './sizes.js';
 import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
-
-export const WATER = -15;
 
 /** Drifting waves, from long to short: wave vector, then phase (set for every frame) and length. */
 const waves = Array.from({ length: 17 }, (_, i) => {

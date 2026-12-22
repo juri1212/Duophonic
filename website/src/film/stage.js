@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { loadCharacters } from '../characters.js';
-import { Cabin, CABIN, SEATS, cabinEnvironment } from '../cabin/cabin.js';
+import { Cabin, cabinEnvironments } from '../cabin/cabin.js';
 import { earbuds, headphones, laptop, SCREEN } from '../cabin/props.js';
+import { CABIN, SEATS } from '../cabin/sizes.js';
 import { Post } from '../post.js';
+import { unpack } from '../shapes/pack.js';
 import { createSky, loadSky, skyUniforms, sunDir } from '../world/sky.js';
 import { Land, outdoorUniforms } from '../world/land.js';
 import { Track } from '../world/track.js';
@@ -56,9 +58,9 @@ export class Stage {
 
   /**
    * Loads what the title shows: the world outside. The coach and the two of them follow behind it: `fetched` tells when
-   * they are here, `whole` when they can be shown. `onProgress` covers everything.
+   * they are here, `whole` when they can be shown. `shapes` come from shapes/index.js, `onProgress` covers everything.
    */
-  async load(base, onProgress = () => {}) {
+  async load(base, shapes, onProgress = () => {}) {
     let done = 0;
     const step = () => onProgress(++done / 9);
     const count = async (promise) => { const result = await promise; step(); return result; };
@@ -68,10 +70,9 @@ export class Stage {
     const small = Math.min(this.canvas.width, this.canvas.height) < 900;
     this.fetched = golden.then(() => Promise.all([loadCharacters(base, { small, onProgress: step }), count(loadSky(base, 'dusk'))]));
     this.fetched.catch(() => {});
-    this.whole = Promise.all([this.#outside(golden, fonts).then(step), this.fetched]).then(async ([, [{ her, him }]]) => {
-      this.her = her; this.him = him;
-      await this.#coach(step);
-    });
+    const coach = this.#outside(shapes.outside, golden, fonts).then(async () => { step(); await this.#coach(shapes.coach, step); });
+    // The coach is put together while the two of them are still on their way.
+    this.whole = Promise.all([this.fetched, coach]).then(async ([[{ her, him }]]) => { await this.#board(her, him); step(); });
     this.whole.catch(() => {});
     await Promise.race([this.ready, this.whole]);
   }
@@ -101,16 +102,16 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target, this.glare, this.glare.target, this.pulse, this.lamp, this.lamp.target);
   }
 
-  async #outside(...needs) {
+  async #outside(shapes, ...needs) {
     let show;
     this.ready = new Promise((resolve) => { show = resolve; });
     const { scene, post } = this;
     this.#lights();
     this.sky = createSky();
     this.water = new Water();
-    this.land = new Land();
-    await this.land.build(pause);
-    this.track = new Track();
+    const world = await shapes;
+    this.land = new Land(world);
+    this.track = new Track(world.shapes);
     this.outdoor = new THREE.Group();
     this.outdoor.add(this.sky, this.water.mesh, this.land.group, this.track.group);
     // The coach hides most of the outside, so the outside is drawn after it.
@@ -126,44 +127,53 @@ export class Stage {
     show();
   }
 
-  async #coach(step) {
+  /** Everything in the coach but the two of them. */
+  async #coach(shapes, step) {
     const { scene, renderer, post } = this;
     const color = (r, g, b) => new THREE.Color(r, g, b);
-    this.environments = [];
-    for (const look of [
+    this.environments = await cabinEnvironments(renderer, [
       { sky: color(0.95, 0.85, 0.85), window: color(4.6, 2.8, 1.7), strips: color(7, 5, 3.2), base: color(0.3, 0.24, 0.2) },
       { sky: color(0.5, 0.42, 0.62), window: color(1.7, 0.95, 1.05), strips: color(8, 5.6, 3.5), base: color(0.27, 0.21, 0.19) },
       { sky: color(0.03, 0.09, 0.13), window: color(0.1, 0.5, 0.52), strips: color(8, 5.5, 3.4), base: color(0.2, 0.16, 0.145) },
-    ]) { this.environments.push(cabinEnvironment(renderer, look)); await pause(); }
+    ], pause);
     step();
 
-    this.cabin = new Cabin();
-    await this.cabin.build(pause);
-    const indoor = new THREE.Group();
+    const made = await shapes, whale = unpack(made.whale);
+    this.cabin = new Cabin(made.interior, made.surfaces);
+    const indoor = this.indoor = new THREE.Group();
     indoor.add(this.cabin.group);
-    this.game = new Game();
+    await pause();
+    this.game = new Game(whale);
     this.laptop = laptop(this.game.target.texture);
     this.laptop.group.position.set(...LAPTOP);
-    indoor.add(this.laptop.group, this.her.root, this.him.root);
+    indoor.add(this.laptop.group);
+    this.headphones = headphones(made.headphones);
     await pause();
-    const max = headphones({});
-    max.position.set(0, 1.592, -0.028);
-    max.rotation.x = -0.1;
-    this.her.wear(max);
-    this.him.wear(earbuds({ x: 0.0735, y: 1.6575, z: 0.0165 }));
-    step();
 
-    // Compiled next to the picture that is already running, then rehearsed once, so that no cut stutters later.
+    // Compiled next to the picture that is already running.
     scene.environment = this.environments[0];
-    this.whale = new Whale();
+    this.whale = new Whale(whale);
     this.whale.group.traverse((o) => { o.renderOrder = 1; });
     await Promise.all([this.#compile(indoor, post.main, scene), this.#compile(this.whale.group, post.main, scene), this.#compile(this.game.scene, this.game.target), this.#compile(this.game.hud, this.game.target), this.#compile(post.inside, post.main)]);
-    scene.add(indoor);
     this.outdoor.add(this.whale.group);
-    this.indoor = indoor;
     this.#fit();
-    for (const t of [13.9, 25, 32, 38]) { this.#rehearse('film', t); await pause(); }
     step();
+  }
+
+  /** The two of them take their seats, and everything is rehearsed once, so that no cut stutters later. */
+  async #board(her, him) {
+    const { scene, post, indoor } = this;
+    this.her = her; this.him = him;
+    this.headphones.position.set(0, 1.592, -0.028);
+    this.headphones.rotation.x = -0.1;
+    her.wear(this.headphones);
+    him.wear(earbuds({ x: 0.0735, y: 1.6575, z: 0.0165 }));
+    const people = new THREE.Group();
+    people.add(her.root, him.root);
+    await this.#compile(people, post.main, scene);
+    indoor.add(people);
+    scene.add(indoor);
+    for (const t of [13.9, 25, 32, 38]) { this.#rehearse('film', t); await pause(); }
   }
 
   /** Compiles the shaders of an object or of passes for a target, without holding up the page where the browser can do that. */
