@@ -64,6 +64,9 @@ export class Post {
     const readLens = 'uniform float uFocus, uAperture, uMax, uAOAmount; float coc(float z) { return clamp(uAperture * (z - uFocus) / (z * uMax), -1., 1.); }';
     // How much two pixels have to do with each other: all if both are blurred, little if one is sharp and the other isn't.
     const alike = 'float alike(float a, float b, float k) { return exp(-abs(a - b) * k * (1. - smoothstep(.02, .18, min(abs(a), abs(b))))); }';
+    // One pixel that isn't a number, as from 0 / 0, would grow into a black box as soon as something blurs it. Looks at the
+    // bits, since graphics drivers may skip comparisons that only make a difference for such pixels.
+    const valid = 'vec3 valid(vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.) : c; }';
     const texel = { value: new THREE.Vector2() }, half = { value: new THREE.Vector2() };
     this.texel = texel.value; this.half = half.value;
 
@@ -99,14 +102,14 @@ export class Post {
 
     // Four pixels become one. Those at a different distance than the first count less, so that edges stay edges.
     this.softPass = pass(/* glsl */ `
-      varying vec2 vUv; uniform sampler2D tColor, tAO; uniform vec2 uTexel; ${readDepth} ${readLens}
+      varying vec2 vUv; uniform sampler2D tColor, tAO; uniform vec2 uTexel; ${readDepth} ${readLens} ${valid}
       void main() {
         vec3 s = vec3(0.); float w = 0., c = 0.;
         for (int i = 0; i < 4; i++) {
           vec2 uv = vUv + (vec2(i & 1, i >> 1) - .5) * uTexel; float own = coc(eyeZ(uv));
           if (i == 0) c = own;
           float k = exp(-abs(own - c) * 12.);
-          s += min(texture2D(tColor, uv).rgb, vec3(24.)) * k; w += k;
+          s += min(valid(texture2D(tColor, uv).rgb), vec3(24.)) * k; w += k;
         }
         gl_FragColor = vec4(s / w * mix(1., texture2D(tAO, vUv).r, uAOAmount), c);
       }`, { ...depth, ...lens, tColor: { value: this.main.texture }, tAO: { value: this.aoBlur.texture }, uTexel: texel });
@@ -158,9 +161,9 @@ export class Post {
 
     // Back at full size: every pixel takes the blur from those of its four neighbors that are as far away as itself.
     this.lensPass = pass(/* glsl */ `
-      varying vec2 vUv; uniform sampler2D tColor, tAO, tFill, tSoft; uniform vec2 uHalf; ${readDepth} ${readLens} ${alike}
+      varying vec2 vUv; uniform sampler2D tColor, tAO, tFill, tSoft; uniform vec2 uHalf; ${readDepth} ${readLens} ${alike} ${valid}
       void main() {
-        vec3 s = min(texture2D(tColor, vUv).rgb, vec3(24.)) * mix(1., texture2D(tAO, vUv).r, uAOAmount);
+        vec3 s = min(valid(texture2D(tColor, vUv).rgb), vec3(24.)) * mix(1., texture2D(tAO, vUv).r, uAOAmount);
         if (uAperture > 0.) {
           float c = coc(eyeZ(vUv)), w = 0.; vec4 blur = vec4(0.); vec3 soft = vec3(0.);
           vec2 p = vUv / uHalf - .5, b = floor(p), f = p - b;
@@ -171,15 +174,16 @@ export class Post {
           }
           // The further out of focus, the less a pixel's own color counts: first its detail goes, then all of it.
           blur /= w;
-          float own = (1. - blur.a) * (1. - smoothstep(.3, .6, abs(c)));
+          // Never nothing at all: where only sharp things surround a blurred pixel, as in a gap between hairs, there is no blur.
+          float own = max((1. - blur.a) * (1. - smoothstep(.3, .6, abs(c))), .001);
           s = (mix(s, soft / w, smoothstep(.06, .24, abs(c))) * own + blur.rgb) / (own + blur.a);
         }
         gl_FragColor = vec4(s, 1.);
       }`, { ...depth, ...lens, tColor: { value: this.main.texture }, tAO: { value: this.aoBlur.texture }, tFill: { value: this.fill.texture }, tSoft: { value: this.soft.texture }, uHalf: half });
 
     this.downPass = pass(/* glsl */ `
-      varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uTexel; uniform float uFirst;
-      vec3 t(vec2 o) { vec3 c = texture2D(tColor, vUv + o * uTexel).rgb; if (uFirst > .5) { float b = max(max(c.r, c.g), c.b); c *= smoothstep(.55, 1.9, b); c = min(c, vec3(14.)); c /= 1. + b * .06; } return c; }
+      varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uTexel; uniform float uFirst; ${valid}
+      vec3 t(vec2 o) { vec3 c = texture2D(tColor, vUv + o * uTexel).rgb; if (uFirst > .5) { c = valid(c); float b = max(max(c.r, c.g), c.b); c *= smoothstep(.55, 1.9, b); c = min(c, vec3(14.)); c /= 1. + b * .06; } return c; }
       void main() { gl_FragColor = vec4((t(vec2(0.)) * 4. + t(vec2(-1., -1.)) + t(vec2(1., -1.)) + t(vec2(-1., 1.)) + t(vec2(1., 1.))) / 8., 1.); }`,
     { tColor: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
 
