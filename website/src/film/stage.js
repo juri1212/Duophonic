@@ -107,7 +107,7 @@ export class Stage {
     max.position.set(0, 1.592, -0.028);
     max.rotation.x = -0.1;
     this.her.wear(max);
-    this.him.wear(earbuds({ x: 0.076, y: 1.652, z: 0.016 }));
+    this.him.wear(earbuds({ x: 0.0735, y: 1.6575, z: 0.0165 }));
     if (!this.aspect) this.resize(640, 400, 1);
     this.#fit();
   }
@@ -154,11 +154,13 @@ export class Stage {
       const cycle = 3.7 + seed * 0.2, since = (clock + seed * 1.1) % cycle;
       const blink = Math.max(0, 1 - Math.abs(since - 0.09) / 0.085);
       // She smiles with her lips almost closed.
-      const soft = who === 'her' ? 0.35 : 1, { brow } = a, jaw = a.jaw * lerp(1, soft, 0.6), smile = a.smile * (who === 'her' ? 0.8 : 1.15);
+      const soft = who === 'her' ? 0.35 : 1, { brow } = a, jaw = a.jaw * (who === 'her' ? lerp(1, soft, 0.6) : 0.5), smile = a.smile * (who === 'her' ? 0.8 : 1);
       const joy = THREE.MathUtils.smoothstep(smile, 0.75, 1.1), down = Math.max(0, a.pitch);
+      // He smiles with his eyes, and shows only his upper teeth.
+      const eyes = who === 'her' ? 0.3 : 0.65, [lower, open] = who === 'her' ? [0.3, 0.13] : [0.1, 0.03];
       ch.express({
-        blink: Math.min(1, blink + down * 0.9 * (1 - blink)), smileL: smile * 1.02, smileR: smile * 0.94, cheek: smile * 0.6, squint: smile * 0.3, dimple: smile * 0.3,
-        upperUp: joy * 0.42 * soft, lowerDown: joy * 0.3 * soft, jaw: Math.max(jaw * 0.55, joy * 0.13 * soft), browOuter: brow * 0.75, browInner: brow * 0.6, wide: brow * (who === 'her' ? 0.35 : 0.15) * (1 - blink), lookDown: down * 1.6,
+        blink: Math.min(1, blink + (down * 0.9 + (who === 'him' ? smile * 0.06 : 0)) * (1 - blink)), smileL: smile * 1.02, smileR: smile * 0.94, cheek: smile * 0.6, squint: smile * eyes, dimple: smile * 0.3,
+        upperUp: joy * 0.42 * soft, lowerDown: joy * lower * soft, jaw: Math.max(jaw * 0.55, joy * open * soft), browOuter: brow * 0.75, browInner: brow * 0.6, wide: brow * (who === 'her' ? 0.35 : 0.15) * (1 - blink), lookDown: down * 1.6,
       });
     }
     const tap = (k) => Math.max(0, Math.sin(clock * 5.3 + k * 2.1) * Math.sin(clock * 1.9 + k)) * 0.12;
@@ -267,7 +269,7 @@ export class Stage {
       this.glare.intensity = lerp(1.2, 1.9, Math.min(1, tod)) + Math.sin(clock * 3.1) * 0.08;
       this.lamp.intensity = lerp(1.7, 5.4, Math.min(1, tod));
       this.pulse.position.set(0.05, F + 1.35, -0.85);
-      this.pulse.intensity = state.flash * 5;
+      this.pulse.intensity = state.flash * 2;
     }
 
     const show = state.cabin && state.inside;
