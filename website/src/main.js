@@ -249,7 +249,7 @@ function hearing() {
   return { now: now + Math.min(since, 0.3), stalled: since > 0.3 };
 }
 
-let last = 0, drawn = 0, seen = true;
+let last = 0, drawn = 0, seen = true, moved = 0;
 const pointer = [0, 0];
 /** Whether there is something to draw: before the coach is there, only the title and the start of the film. */
 const showing = () => film.stage && !document.hidden && (film.mode === 'hero' ? film.ready && seen : film.live);
@@ -258,6 +258,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   const delta = now - last, live = showing(); last = now;
   voices.frame(now / 1000);
+  // On the page the two of them hold still, and what passes by outside is out of focus. Half the pictures are enough while
+  // the pointer rests. The film needs all of them.
+  if (pace.rest(film.mode === 'hero' && now - moved > 1500, film.mode !== 'hero')) fit();
   const due = pace.tick(delta, live);
   if (!live) return;
 
@@ -380,7 +383,7 @@ document.addEventListener('keydown', (event) => {
   else if (film.mode === 'film' && event.key === 'Enter' && document.activeElement !== filmPanel.button && ui.panel.classList.contains('show')) filmPanel.set(true);
 });
 
-addEventListener('pointermove', (event) => { pointer[0] = event.clientX / innerWidth - 0.5; pointer[1] = event.clientY / innerHeight - 0.5; }, { passive: true });
+addEventListener('pointermove', (event) => { moved = performance.now(); pointer[0] = event.clientX / innerWidth - 0.5; pointer[1] = event.clientY / innerHeight - 0.5; }, { passive: true });
 // A new size empties the canvas, so it is filled again before anybody sees that.
 new ResizeObserver(() => { fit(); if (showing()) draw(); }).observe(canvas);
 

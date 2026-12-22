@@ -42,6 +42,7 @@ npm run preview   # serves dist/
 - Phones get smaller textures of the two of them (`public/models/small`).
 - The film may be running while the coach is put together, so nothing there may take long at once: `#introduce` in `stage.js` hands the coach to the graphics a few objects at a time.
 - Shaders are compiled side by side and before they are needed. Three.js makes all of them anew when the number of lights changes, so every light is in the scene from the start.
+- On the page, only the blurred world outside moves. While the pointer rests, the film is drawn half as often there (`rest` in `pace.js`), which leaves time for a sharper picture and takes load off the graphics. A display that shows only 30 frames per second keeps all of them.
 
 ## Assets
 

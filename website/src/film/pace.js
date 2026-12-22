@@ -18,7 +18,9 @@ export class Pace {
   interval = 1000 / 60;
   /** Whether every other frame is left out. */
   half = false;
-  #set = false;
+  /** The same by choice: see `rest`. */
+  resting = false;
+  #set = false; #unit = Infinity; #awake = null;
   #raw = []; #seen = Infinity; #count = 0;
   #sum = 0; #frames = 0; #late = 0; #calm = 0; #patience = 5000; #ceiling = Infinity;
 
@@ -32,7 +34,9 @@ export class Pace {
 
   get least() { return Math.min(this.most, Math.max(this.most / 2, 0.62)); }
   /** Fast displays get every second or third frame, which leaves 60 or a little more. */
-  get every() { return Math.max(1, Math.floor(17.4 / this.interval)) * (this.half ? 2 : 1); }
+  get #full() { return Math.max(1, Math.floor(17.4 / this.interval)); }
+  /** Resting leaves out every other picture only where they come more than 40 times per second: a phone in power-saving mode keeps its 30. */
+  get every() { const full = this.#full; return full * (this.half || (this.resting && this.interval * full < 25) ? 2 : 1); }
   /** Milliseconds between two pictures, and what drawing one may take. */
   get step() { return this.interval * this.every; }
   get budget() { return this.step * 0.8; }
@@ -69,6 +73,7 @@ export class Pace {
    * Returns whether `detail` changed.
    */
   timed(cost, weight = HEAVY) {
+    this.#unit = cost / this.detail ** 2;
     const before = this.detail, late = this.#late > 1;
     this.#late = this.#calm = 0;
     if (late) {
@@ -88,7 +93,22 @@ export class Pace {
   }
 
   /** The first guess, from the time that the title took. */
-  start(cost) { this.#set = true; this.half = false; this.#aim(cost * HEAVY); }
+  start(cost) { this.#set = true; this.half = false; this.#unit = (cost * HEAVY) / this.detail ** 2; this.#aim(cost * HEAVY); }
+
+  /**
+   * For scenes in which hardly anything moves: every other frame is enough, and each of them may take twice as long, so
+   * the picture gets as sharp as it can. When something moves again, all frames come back, unless that would cost
+   * sharpness. Returns whether `detail` changed: another scene (`over`) gets back what it had before.
+   */
+  rest(on, over = false) {
+    const before = this.detail;
+    if (over ? !this.#awake : on === this.resting || (!on && this.#unit * before ** 2 > this.interval * this.#full * 0.8)) return false;
+    this.resting = on;
+    this.#late = this.#calm = this.#sum = this.#frames = 0;
+    if (on) this.#awake ??= { detail: before, half: this.half, most: this.most };
+    if (over) { const { detail, half, most } = this.#awake; this.detail = Math.min(this.most, (detail * this.most) / most); this.half = half; this.#awake = null; }
+    return this.detail !== before;
+  }
 
   /** Another scene: what was too much for the last one may be fine now. */
   forget() { this.#ceiling = Infinity; this.#patience = 5000; this.#late = this.#calm = this.#sum = this.#frames = 0; }
