@@ -116,7 +116,7 @@ export class Whale {
           float up = n.y * .5 + .5;
           vec3 c = skin * (uAmbient * (2. + 6. * up) + vec3(.02, .1, .13));
 
-          float wave = pow(.5 + .5 * sin(vL.x * 16. + uClock * 2.4), 3.);
+          float wave = pow(max(.5 + .5 * sin(vL.x * 16. + uClock * 2.4), 0.), 3.);
           float lit = .5 + .75 * wave + uPulse * 1.6;
           // Lines of light run along the throat grooves and the flank.
           float a = atan(vL.y + .01, abs(vL.z));

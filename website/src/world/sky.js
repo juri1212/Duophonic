@@ -96,7 +96,7 @@ export function createSky() {
           vec2 p = d.xz / (d.y + .12) * (.5 + f * .8);
           float w = vnoise(vec3(p * .55, uClock * .04)) * 3.;
           float c = abs(sin(p.x * .6 - p.y * .42 + w + 1.));
-          float band = pow(1. - c, 9.) * (.45 + .55 * vnoise(vec3(p * 7., uClock * .3)));
+          float band = pow(max(1. - c, 0.), 9.) * (.45 + .55 * vnoise(vec3(p * 7., uClock * .3)));
           s += mix(vec3(.05, .85, .62), vec3(.5, .22, .6), smoothstep(.3, 1., f)) * band * (1. - f * .75);
         }
         return s / 24. * 1.7 * smoothstep(.02, .2, d.y);
