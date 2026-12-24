@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" class="at-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How to use two pairs of AirPods on one Mac | Duophonic</title>
+  <meta name="description" content="Two ways to play your Mac’s sound on two pairs of AirPods or other headphones at once: Audio MIDI Setup, step by step, or one switch with Duophonic.">
+  <meta name="theme-color" content="#061318">
+  <link rel="canonical" href="https://duophonic.be4th.com/two-airpods-one-mac/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="How to use two pairs of AirPods on one Mac">
+  <meta property="og:description" content="The manual way with Audio MIDI Setup, and the way with one switch.">
+  <meta property="og:url" content="https://duophonic.be4th.com/two-airpods-one-mac/">
+  <meta property="og:image" content="https://duophonic.be4th.com/images/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/touch-icon.png">
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <a class="jump" href="#content">Skip to content</a>
+
+  <header class="nav over">
+    <a class="brand" href="../"><img src="/icon.png" alt="" width="32" height="32"><span>Duophonic</span></a>
+    %GET%
+  </header>
+
+  <main id="content" class="guide">
+    <h1>How to use two pairs of AirPods on one Mac</h1>
+    <p>Your Mac can stay connected to two pairs of AirPods, but it normally plays to only one of them. To hear the same film on both, you need an output that combines them. You can build one by hand in Audio MIDI Setup, or let Duophonic do it with one switch. Both ways also work with other Bluetooth headphones, wired headphones and speakers.</p>
+
+    <h2>First, connect both pairs</h2>
+    <ol>
+      <li>Put the first pair in its case, open the lid and hold the setup button until the light flashes white. On models without a button, follow Apple’s pairing steps for your AirPods.</li>
+      <li>On the Mac, open <b>System Settings → Bluetooth</b> and click <b>Connect</b> next to them.</li>
+      <li>Do the same with the second pair. Both should now be listed as connected.</li>
+    </ol>
+
+    <h2>With Audio MIDI Setup</h2>
+    <p>This app comes with every Mac, so there is nothing to install.</p>
+    <ol>
+      <li>Open <b>Audio MIDI Setup</b>. It is in Applications → Utilities.</li>
+      <li>Click the add button below the list of devices and choose <b>Create Multi-Output Device</b>.</li>
+      <li>Select the new device and check <b>Use</b> for both pairs of AirPods.</li>
+      <li>Choose one pair as the <b>Primary Device</b>, and turn on <b>Drift Correction</b> for the other one.</li>
+      <li>Open <b>System Settings → Sound</b> and select the Multi-Output Device as the output.</li>
+    </ol>
+    <p>The volume keys don’t work while a Multi-Output Device is selected. You set the volume of each pair in Audio MIDI Setup instead. When you are done, choose your usual output again.</p>
+
+    <h2>With Duophonic</h2>
+    <p>Duophonic is our free, open-source menu bar app. It uses the same technology in macOS and does the setup for you. It requires macOS 26.1 or later; on an older Mac, use the steps above.</p>
+    <ol>
+      <li>Get Duophonic from the Mac App Store and open it from the menu bar.</li>
+      <li>Choose the two pairs of AirPods as your outputs.</li>
+      <li>Turn on <b>Audio Sharing</b>.</li>
+    </ol>
+    <p>Each pair has its own volume slider next to the switch. The volume keys pause here, too. Turn sharing off, and your Mac goes back to the output it used before.</p>
+    %GET%
+
+    <h2>If something is off</h2>
+    <h3>Only one pair plays</h3>
+    <p>Check that both are connected in the Bluetooth settings. AirPods may have switched to an iPhone nearby; connect them to the Mac again.</p>
+    <h3>One side is slightly behind</h3>
+    <p>Bluetooth adds a delay that differs between headphones. Drift correction keeps the gap from growing, but it doesn’t remove it. Two pairs of the same model are the best match, and you are most likely to notice it when you combine Bluetooth with wired headphones or speakers.</p>
+    <h3>The sound suddenly gets worse</h3>
+    <p>An app is probably using the microphone of one of the headsets. macOS then switches that headset to a lower quality mode. Choose the Mac’s own microphone in System Settings → Sound → Input.</p>
+  </main>
+
+  <footer>
+    <ul>
+      <li><a href="../">About Duophonic</a></li>
+      <li><a href="https://github.com/juri1212/Duophonic">Source code</a></li>
+      <li><a href="https://github.com/juri1212/Duophonic/issues">Report a problem</a></li>
+    </ul>
+    <p class="fine">Apple, the Apple logo, AirPods, iPhone, Mac and macOS are trademarks of Apple Inc.%TRADEMARKS% Duophonic is an independent project and isn’t affiliated with Apple.</p>
+  </footer>
+</body>
+</html>

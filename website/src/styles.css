@@ -233,6 +233,18 @@ h1 span { white-space: nowrap; }
 .download-copy { display: grid; justify-items: start; gap: 1.3rem; max-width: 46rem; grid-template-columns: minmax(0, 1fr); }
 .download h2 { font-size: clamp(2rem, 5vw, 4.2rem); letter-spacing: -.03em; }
 
+/* Guides ------------------------------------------------------------------------------------------------------ */
+.guide { max-width: calc(44rem + 2 * var(--edge)); margin: 0 auto; padding: clamp(8rem, 18vh, 11rem) var(--edge) clamp(4rem, 10vh, 7rem); }
+.guide h1 { font-size: clamp(2rem, 4.4vw, 3.4rem); margin-bottom: 1.6rem; }
+.guide h2 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); margin: 3.4rem 0 1rem; }
+.guide h3 { font-size: 1.125rem; margin: 1.8rem 0 .4rem; }
+.guide p, .guide li { color: #cfe0de; }
+.guide b { color: var(--ink); font-weight: 650; }
+.guide ol { list-style: decimal; padding-left: 1.5rem; margin: 1rem 0; }
+.guide li { padding-left: .4rem; margin-bottom: .6rem; }
+.guide li::marker { color: var(--teal); font-weight: 700; }
+.guide .badge { width: fit-content; margin-top: 1.6rem; }
+
 footer { padding: clamp(3rem, 8vh, 5rem) clamp(var(--edge), 9vw, 10rem) 7rem; border-top: 1px solid var(--line); display: grid; gap: 1.6rem; }
 footer > p:first-child { max-width: 44rem; font-size: 1.125rem; }
 footer ul { display: flex; flex-wrap: wrap; gap: .4rem 1.8rem; }
