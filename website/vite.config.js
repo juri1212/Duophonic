@@ -1,4 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { defineConfig } from 'vite';
+
+const SITE = 'https://duophonic.be4th.com/';
+
+/** Every page of the site: its folder, '' for the launch page. All of them are built and listed in sitemap.xml. */
+const PAGES = ['', 'two-airpods-one-mac/'];
 
 /**
  * The switch between GitHub and the Mac App Store. While this is empty, every download button leads to GitHub.
@@ -27,7 +33,8 @@ function downloadLinks() {
   if (APP_STORE_ID && !/^\d+$/.test(APP_STORE_ID)) throw new Error('APP_STORE_ID in website/vite.config.js has to be a number, without "id".');
   return {
     name: 'download-links',
-    transformIndexHtml: (html) => html.replace(/%(GET|PLACE|SOURCE|TRADEMARKS)%/g, (_, name) => download[name]),
+    // Pages in a folder reach the badge one level up.
+    transformIndexHtml: (html, { path }) => html.replace(/%(GET|PLACE|SOURCE|TRADEMARKS)%/g, (_, name) => download[name].replace('./images/', path === '/index.html' ? './images/' : '../images/')),
   };
 }
 
@@ -52,8 +59,27 @@ function firstNeeds() {
   };
 }
 
+/** Tells search engines which pages there are, and when the text of each one last changed. */
+function sitemap() {
+  const changed = (file) => {
+    try { return execFileSync('git', ['log', '-1', '--format=%cs', '--', file], { cwd: import.meta.dirname, encoding: 'utf8' }).trim(); } catch { return ''; }
+  };
+  return {
+    name: 'sitemap',
+    apply: 'build',
+    generateBundle() {
+      const urls = PAGES.map((page) => {
+        const date = changed(`${page}index.html`);
+        return `  <url>\n    <loc>${SITE}${page}</loc>\n${date && `    <lastmod>${date}</lastmod>\n`}  </url>\n`;
+      });
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('')}</urlset>\n` });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  plugins: [downloadLinks(), firstNeeds()],
+  // One file of styles for all pages, because the fonts are imported by main.js, which guides don't load.
+  build: { target: 'es2022', chunkSizeWarningLimit: 900, cssCodeSplit: false, rolldownOptions: { input: PAGES.map((page) => `${import.meta.dirname}/${page}index.html`) } },
+  plugins: [downloadLinks(), firstNeeds(), sitemap()],
 });

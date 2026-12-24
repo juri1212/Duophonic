@@ -22,6 +22,7 @@ npm run preview   # serves dist/
 | Path | What it does |
 | --- | --- |
 | `index.html`, `src/styles.css` | The page and all of its text |
+| `two-airpods-one-mac/index.html` | Guide for people who search for a way to do this |
 | `src/main.js` | Title screen, film, switch and page; keeps the film in step with the music |
 | `src/film/time.js` | Tempo and length of the parts, shared by the picture and the sound |
 | `src/film/film.js` | The script: shots, camera, acting, the whale's path |
@@ -33,6 +34,10 @@ npm run preview   # serves dist/
 | `src/post.js` | Depth of field, bloom, grading |
 | `src/sound.js` | The four pieces of music, and one volume per ear in "Try it" |
 | `tools/` | Scripts that made the characters, skies, music and stills |
+
+## Search engines
+
+`PAGES` in [`vite.config.js`](vite.config.js) lists the pages of the site. The build puts all of them into `sitemap.xml`, with the date of the last commit that changed their `index.html`, and `public/robots.txt` points there. To add a page, create a folder with an `index.html` and add it to `PAGES`.
 
 ## Loading and speed
 

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://duophonic.be4th.com/sitemap.xml
