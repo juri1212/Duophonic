@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WATER } from './sizes.js';
-import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
+import { auroraGLSL, noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
 
 /** Drifting waves, from long to short: wave vector, then phase (set for every frame) and length. */
 const waves = Array.from({ length: 17 }, (_, i) => {
@@ -17,7 +17,7 @@ export class Water {
     this.uniforms = {
       ...skyUniforms,
       tMirror: { value: this.target.texture }, uMirror: { value: this.matrix }, uUse: { value: 1 }, uGround: { value: 0 },
-      uGlow: { value: new THREE.Vector4(0, 0, 0, 0) }, uWaves: { value: waves },
+      uWaves: { value: waves },
     };
     const material = new THREE.ShaderMaterial({
       vertexShader: /* glsl */ `
@@ -29,9 +29,10 @@ export class Water {
           vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vM = uMirror * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
         varying vec4 vM; varying vec3 vP; flat varying vec3 vUp;
-        uniform sampler2D tMirror; uniform float uUse, uGround; uniform vec4 uGlow, uWaves[17];
+        uniform sampler2D tMirror; uniform float uUse, uGround; uniform vec4 uWaves[17];
         ${noiseGLSL}
         ${skyGLSL}
+        ${auroraGLSL}
         // Sum of the waves with their exact slopes; the smallest ones fade out before they alias.
         vec2 waves(vec2 p, float dist) {
           vec2 s = vec2(0.); float amp = .045 / 6.2831853;
@@ -57,6 +58,8 @@ export class Water {
           float rough = smoothstep(40., 900., dist);
           vec3 r = reflect(-v, n); r.y = abs(r.y) + rough * .055; r = normalize(r);
           vec3 sky = skyColor(r, 1. + rough * 3.);
+          // A few layers are enough for what the waves tear apart.
+          if (uAurora > .01) sky += aurora(r, .5, 4);
           vec4 m = texture2D(tMirror, vM.xy / vM.w + vec2(s.x * .35, abs(s.y) * .9 + s.y * .3) * clamp(14. / dist, .05, .8));
           vec3 mirror = mix(sky, m.rgb, m.a * uUse);
           float fres = .02 + .98 * pow(1. - clamp(dot(n, v), 0., 1.), 5.);
@@ -65,8 +68,7 @@ export class Water {
           vec3 c = mix(body, mirror, fres);
           float sp = max(dot(normalize(reflect(-v, normalize(vec3(-s.x * 1.3, 1., -s.y * 1.3)))), uSunDir), 0.);
           c += uSunCol * (pow(sp, mix(900., 160., rough)) * mix(7., 1.1, rough) + pow(sp, 40.) * .1);
-          float w = length(vP.xz - uGlow.xz);
-          c += vec3(.02, .55, .5) * uGlow.w * exp(-w * w * .0009) * (.12 + clamp(s.x * 3. + s.y * 2., 0., 1.) * 1.6 + fres);
+          c += vec3(.01, .2, .17) * uAurora * uGain * (.1 + clamp(s.x * 3. + s.y * 2., 0., 1.) * .9) * exp(-dist * .004);
           float haze = 1. - exp(-dist * dist * 9e-8 - dist * 1.1e-4);
           c = mix(c, hazeColor(-v), haze);
           gl_FragColor = vec4(c, 1.);

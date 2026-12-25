@@ -298,17 +298,6 @@ function rails(length, from, to, level) {
   return bus;
 }
 
-function whale(bus, at, gain = 1, shift = 1) {
-  const pitch = track([[0, 190], [0.7, 260], [1.5, 520], [2.1, 480], [2.9, 205], [3.6, 150]]), level = track([[0, 0], [0.4, 0.7], [1.5, 1], [2.4, 0.7], [3.6, 0]]);
-  let p = 0, q = 0;
-  bus.play(at, 3.6, (t, out) => {
-    const f = pitch(t) * shift * (1 + 0.012 * Math.sin(t * 34) * smooth(0.5, 1.6, t));
-    p += f / SR; q += (f * 1.503) / SR;
-    const v = (Math.sin(p * TAU + 0.8 * Math.sin(q * TAU)) + 0.4 * Math.sin(p * TAU * 2.01)) * level(t) * 0.15 * gain;
-    out[0] = v * (0.8 + 0.2 * Math.sin(t)); out[1] = v * (0.8 + 0.2 * Math.cos(t));
-  });
-}
-
 function chime(bus, at, notes, gain = 1) {
   notes.forEach((note, i) => { const f = hz(note); bus.play(at + i * 0.075, 1.4, (t, out) => { const v = (Math.sin(TAU * f * t) + 0.4 * Math.sin(TAU * f * 2.756 * t) * Math.exp(-t * 9) + 0.2 * Math.sin(TAU * f * 5.4 * t) * Math.exp(-t * 22)) * Math.exp(-t * 4.2) * Math.min(1, t * 900) * 0.11 * gain; out[0] = v; out[1] = v; }); });
 }
@@ -379,7 +368,6 @@ const sections = {
     const master = song(n, bars, 0), room = new Bus(n);
     chime(room, 0, [74, 81, 86], 0.9); instruments.boom(room, 0.02, 0.95); instruments.boom(room, 7.2, 0.7);
     instruments.riser(room, 5.4, 1.78, 0.7);
-    whale(room, 2.5, 0.85); whale(room, 8.3, 1, 0.84); whale(room, 13.2, 0.45, 1.1);
     master.mix(wind(n, track([[0, 0.05], [7.15, 0.06], [7.25, 0.24], [14.3, 0.2], [14.5, 0.07]]), () => 420), 0.7);
     master.mix(rails(n, 0, 8 * BAR, track([[0, 0.05], [7.2, 0.24], [14.3, 0.2], [14.5, 0.08]])), 0.8);
     return master.mix(room, 0.9).mix(reverb(room, { time: 4.2 }), 0.75);

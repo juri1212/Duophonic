@@ -88,13 +88,13 @@ const shots = [
     at: FLIP, ...inside, hop: 480, tod: () => 1.35, env: 2, fov: track([[33.6, 28], [36, 25]]), shake: () => 0.0014,
     eye: path([[33.6, [0.7, 2.53, -0.6]], [36, [0.64, 2.53, -0.66]]]), look: () => [-0.3, 2.505, SEATS.window + 0.05], focus: () => 0.96, aperture: () => 0.02,
   },
-  { // Both do, and there is more than a game outside.
-    at: 36, ...inside, hop: 1440, tod: track([[36, 1.5], [40.8, 1.9]]), env: 2, fov: track([[36, 40], [40.8, 36]]), shake: () => 0.0016,
-    eye: path([[36, [0.62, 2.62, 0.62]], [40.8, [0.42, 2.58, 0.42]]]), look: path([[36, [-0.32, 2.36, -0.9]], [40.8, [-0.26, 2.42, -1.2]]]), focus: () => 1.5, aperture: () => 0.0055,
+  { // Both do, and outside the northern lights come up.
+    at: 36, ...inside, hop: 2400, tod: track([[36, 1.5], [38.6, 2]]), env: 2, fov: track([[36, 40], [40.8, 36]]), shake: () => 0.0016,
+    eye: path([[36, [0.62, 2.58, 0.62]], [40.8, [0.44, 2.3, 0.44]]]), look: path([[36, [-0.32, 2.38, -0.9]], [40.8, [-0.22, 2.5, -1.2]]]), focus: () => 1.5, aperture: () => 0.0055,
   },
-  { // Out there with it.
+  { // Out there, below them.
     at: 40.8, ...outside, env: 2, hop: 0, tod: () => 2, fov: track([[40.8, 46], [44.4, 40]]),
-    eye: path([[40.8, [84, -9, -86]], [44.4, [66, -5, -98]]]), look: path([[40.8, [18, 7, -20]], [44.4, [20, 6, -20]]]),
+    eye: path([[40.8, [84, -9, -86]], [44.4, [66, -5, -98]]]), look: path([[40.8, [76, 11, -20]], [44.4, [58, 14, -20]]]),
   },
   {
     at: 44.4, ...outside, env: 2, hop: 960, tod: () => 2, fov: () => 42,
@@ -157,19 +157,5 @@ export function compose(mode, t, clock) {
     flash: mode === 'film' && t >= FLIP ? Math.exp(-(t - FLIP) * 1.7) : 0,
   };
   state.act = Object.fromEntries(Object.entries(acting).map(([who, a]) => [who, Object.fromEntries(Object.entries(a).map(([name, f]) => [name, f(act)]))]));
-
-  // The whale swims past the window first, then along with the train.
-  const w = { visible: false, position: [0, 0, 0], scale: 30, yaw: 0, roll: 0, pitch: 0, glow: 1 };
-  if (mode === 'film' && t >= 36) {
-    w.visible = true;
-    if (t < 40.8) { w.position = [-58 + (t - 36) * 12.5, 5.6 - (t - 36) * 0.5, -50]; w.yaw = 0.06; w.roll = -0.12; w.scale = 33; }
-    else if (t < 48) { const u = t - 40.8; w.position = [10 + u * 2.6, 8 + Math.sin(u * 0.5) * 6, -34 - u * 0.4]; w.scale = 46; w.pitch = Math.cos(u * 0.5) * 0.17; w.roll = Math.sin(u * 0.4) * 0.35 - 0.1; }
-    else { w.position = [-46 + (t - 48) * 3.4, 6, -40]; w.scale = 32; }
-  } else if (mode === 'hero') {
-    const since = clock - END;
-    w.visible = true; w.scale = 32;
-    w.position = [((since * 3.4 + 65.7) % 190) - 95.4, 6 + Math.sin(since * 0.3) * 1.6, -40];
-  }
-  state.whale = w;
   return state;
 }
