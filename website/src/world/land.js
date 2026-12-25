@@ -1,14 +1,11 @@
 import * as THREE from 'three';
 import { unpack } from '../shapes/pack.js';
-import { WATER } from './sizes.js';
+import { PERIOD, WATER } from './sizes.js';
 import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
-
-/** The scenery repeats after this many meters; haze hides the seam. */
-export const PERIOD = 3200;
 
 /** Everything outdoors: vertex colors under the sun and the sky, fading into the air. */
 export const outdoorUniforms = {
-  ...skyUniforms, uNight: { value: 0 }, uGlowPos: { value: new THREE.Vector4(0, 0, 0, 0) }, uGround: { value: 0 }, uPlain: { value: 0 },
+  ...skyUniforms, uNight: { value: 0 }, uGround: { value: 0 }, uPlain: { value: 0 },
 };
 
 export function outdoorMaterial({ surface = '', header = '', vertexSurface = '', uniforms = {}, ...rest } = {}) {
@@ -29,7 +26,7 @@ export function outdoorMaterial({ surface = '', header = '', vertexSurface = '',
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vP, vN, vC, vL; varying vec2 vUv; varying float vSeed;
-      uniform float uNight, uGround, uPlain; uniform vec4 uGlowPos;
+      uniform float uNight, uGround, uPlain;
       ${noiseGLSL}
       ${skyGLSL}
       ${header}
@@ -57,8 +54,8 @@ export function outdoorMaterial({ surface = '', header = '', vertexSurface = '',
           col = mix(col, skyColor(normalize(r), rough), fr * gloss);
           col += uSunCol * pow(max(dot(reflect(-v, n), uSunDir), 0.), 420.) * 9. * gloss;
         }
-        vec3 wd = uGlowPos.xyz - vP; float wr = length(wd);
-        col += (base * .8 + .02) * vec3(.08, 1., .92) * uGlowPos.w * clamp(dot(n, wd / wr) * .7 + .3, 0., 1.) * exp(-wr * .04);
+        // Northern lights, from all over the sky.
+        col += base * vec3(.02, .2, .16) * uAurora * uGain * (.5 + .5 * n.y) * ao;
         float haze = 1. - exp(-dist * dist * 9e-8 - dist * 2.6e-4 * exp(-max(vP.y + 15., 0.) * .006));
         col = mix(col, hazeColor(-v), haze);
         gl_FragColor = vec4(col + glow, alpha);

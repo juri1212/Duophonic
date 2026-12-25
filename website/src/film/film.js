@@ -1,4 +1,6 @@
 import { CABIN, SEATS } from '../cabin/sizes.js';
+import { lead, ride } from '../race/line.js';
+import { PERIOD } from '../world/sizes.js';
 import { END, FLIP, SPEED, clamp, smooth } from './time.js';
 
 const F = CABIN.floor;
@@ -40,6 +42,10 @@ function path(keys) {
 export const LAPTOP = [0.2, F + 0.727, SEATS.aisle + 0.015];
 const SCREEN_AT = [LAPTOP[0] + 0.0315 + 0.0014, F + 0.727 + 0.0105 + 0.1018, LAPTOP[2]], FACING = [-0.9553, 0.2955, 0];
 const screenEye = (d) => SCREEN_AT.map((v, i) => v + FACING[i] * d);
+
+/** Where the rider is during the shots that go on where the one before ended, seen from the train. */
+const RACE = 2400;
+const rider = (t) => { const at = (t * SPEED + 24 + RACE) % PERIOD, ahead = lead(at), { y, z } = ride(at + ahead); return [ahead, y, z]; };
 
 const outside = { cabin: false, train: true, open: false, mirror: 1, aperture: 0, ao: 0, focus: 60, env: 0 };
 const inside = { cabin: true, train: false, open: true, mirror: 0, ao: 1, env: 0 };
@@ -88,17 +94,17 @@ const shots = [
     at: FLIP, ...inside, hop: 480, tod: () => 1.35, env: 2, fov: track([[33.6, 28], [36, 25]]), shake: () => 0.0014,
     eye: path([[33.6, [0.7, 2.53, -0.6]], [36, [0.64, 2.53, -0.66]]]), look: () => [-0.3, 2.505, SEATS.window + 0.05], focus: () => 0.96, aperture: () => 0.02,
   },
-  { // Both do, and there is more than a game outside.
-    at: 36, ...inside, hop: 1440, tod: track([[36, 1.5], [40.8, 1.9]]), env: 2, fov: track([[36, 40], [40.8, 36]]), shake: () => 0.0016,
-    eye: path([[36, [0.62, 2.62, 0.62]], [40.8, [0.42, 2.58, 0.42]]]), look: path([[36, [-0.32, 2.36, -0.9]], [40.8, [-0.26, 2.42, -1.2]]]), focus: () => 1.5, aperture: () => 0.0055,
+  { // Both do, and see him race the train: number 41, whom she steered through the woods a moment ago.
+    at: 36, ...inside, hop: RACE, tod: track([[36, 1.5], [38.6, 2]]), env: 2, fov: track([[36, 40], [40.8, 36]]), shake: () => 0.0016,
+    eye: path([[36, [0.62, 2.58, 0.62]], [40.8, [0.44, 2.3, 0.44]]]), look: path([[36, [-0.32, 2.38, -0.9]], [40.8, [-0.22, 2.5, -1.2]]]), focus: () => 1.5, aperture: () => 0.0032,
   },
-  { // Out there with it.
-    at: 40.8, ...outside, env: 2, hop: 0, tod: () => 2, fov: track([[40.8, 46], [44.4, 40]]),
-    eye: path([[40.8, [84, -9, -86]], [44.4, [66, -5, -98]]]), look: path([[40.8, [18, 7, -20]], [44.4, [20, 6, -20]]]),
+  { // He jumps over them, from behind the train to this side of it.
+    at: 40.8, ...outside, env: 2, hop: RACE, open: true, cabin: true, tod: () => 2, fov: () => 44, shake: () => 0.004,
+    eye: () => [12, 2.4, 14.5], look: (t) => { const [x, y, z] = rider(t); return [x * 0.6 + 2.5, 4.6 + (y - 2) * 0.38, z * 0.35]; },
   },
-  {
-    at: 44.4, ...outside, env: 2, hop: 960, tod: () => 2, fov: () => 42,
-    eye: path([[44.4, [-72, 3, -96]], [48, [-54, 7, -92]]]), look: path([[44.4, [30, 9, -14]], [48, [32, 14, -14]]]),
+  { // And lands, seen as in her game.
+    at: 44.4, ...outside, env: 2, hop: RACE, tod: () => 2, fov: track([[44.4, 48], [48, 52]]), shake: (t) => 0.006 + 0.05 * Math.exp(-(((t - 45.05) / 0.25) ** 2)),
+    eye: (t) => { const [x, y, z] = rider(t), [, late] = rider(t - 0.14); return [x - 4.6, (y + late) / 2 + 2, z - 1.1]; }, look: (t) => { const [x, y, z] = rider(t), [, late] = rider(t - 0.14); return [x + 5, (y + late) / 2 + 0.75, z + 2.5]; },
   },
   { // And here the page begins.
     at: 48, ...inside, hop: 1920, tod: () => 1.8, env: 2, fov: track([[48, 34], [49.8, 34], [52.6, 37]]), shake: track([[49.8, 0.0014], [52.6, 0]]),
@@ -152,24 +158,13 @@ export function compose(mode, t, clock) {
     eye: get('eye'), look: get('look'), fov: get('fov'), focus: get('focus', 10), aperture: get('aperture', 0), ao: shot.ao,
     tod: get('tod'), env: shot.env, shake: get('shake', 0), hop: shot.hop, inside: indoors, cabin: shot.cabin, train: shot.train && !indoors, open: shot.open,
     mirror: indoors ? 0 : shot.mirror, screen: !!shot.screen, weight: shot.screen ? 2 : indoors ? 1.5 : 1, wide: !!shot.train && !shot.open, cut: shot.at ?? mode,
-    travel: clock * SPEED + 24 + shot.hop, shared: mode === 'title' ? 0 : shared(act),
+    travel: clock * SPEED + 24 + shot.hop,
+    // From here on, the rider from her game is out there. On the page he comes by
+    // whenever the train passes his ridge; his lamp would become a large bright disc in the blur there.
+    race: mode === 'hero' ? { shift: -5, dazzle: 0.05 } : mode === 'film' && t >= 36 ? { shift: 0, dazzle: 1 } : null, shared: mode === 'title' ? 0 : shared(act),
     // The switch sends a wave of light through the coach.
     flash: mode === 'film' && t >= FLIP ? Math.exp(-(t - FLIP) * 1.7) : 0,
   };
   state.act = Object.fromEntries(Object.entries(acting).map(([who, a]) => [who, Object.fromEntries(Object.entries(a).map(([name, f]) => [name, f(act)]))]));
-
-  // The whale swims past the window first, then along with the train.
-  const w = { visible: false, position: [0, 0, 0], scale: 30, yaw: 0, roll: 0, pitch: 0, glow: 1 };
-  if (mode === 'film' && t >= 36) {
-    w.visible = true;
-    if (t < 40.8) { w.position = [-58 + (t - 36) * 12.5, 5.6 - (t - 36) * 0.5, -50]; w.yaw = 0.06; w.roll = -0.12; w.scale = 33; }
-    else if (t < 48) { const u = t - 40.8; w.position = [10 + u * 2.6, 8 + Math.sin(u * 0.5) * 6, -34 - u * 0.4]; w.scale = 46; w.pitch = Math.cos(u * 0.5) * 0.17; w.roll = Math.sin(u * 0.4) * 0.35 - 0.1; }
-    else { w.position = [-46 + (t - 48) * 3.4, 6, -40]; w.scale = 32; }
-  } else if (mode === 'hero') {
-    const since = clock - END;
-    w.visible = true; w.scale = 32;
-    w.position = [((since * 3.4 + 65.7) % 190) - 95.4, 6 + Math.sin(since * 0.3) * 1.6, -40];
-  }
-  state.whale = w;
   return state;
 }

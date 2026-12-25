@@ -68,6 +68,23 @@ vec3 skyColor(vec3 d, float lod) {
 vec3 hazeColor(vec3 v) { return skyColor(normalize(vec3(v.x, .035, v.z)), 4.5); }
 `;
 
+/** Northern lights, seen through `steps` layers from bottom to top; `start` between 0 and 1 hides the steps. Needs both of the above. */
+export const auroraGLSL = /* glsl */ `
+vec3 aurora(vec3 d, float start, int steps) {
+  if (d.y < .02) return vec3(0.);
+  vec3 s = vec3(0.);
+  for (int i = 0; i < steps; i++) {
+    float f = (float(i) + start) / float(steps);
+    vec2 p = d.xz / (d.y + .12) * (.5 + f * .8);
+    float w = vnoise(vec3(p * .55, uClock * .04)) * 3.;
+    float c = abs(sin(p.x * .6 - p.y * .42 + w + 1.));
+    float band = pow(max(1. - c, 0.), 9.) * (.45 + .55 * vnoise(vec3(p * 7., uClock * .3)));
+    s += mix(vec3(.05, .85, .62), vec3(.5, .22, .6), smoothstep(.3, 1., f)) * band * (1. - f * .75);
+  }
+  return s / float(steps) * 1.7 * smoothstep(.02, .2, d.y) * uAurora * uGain * 1.25;
+}
+`;
+
 /** The sky of a time of day, 'golden' or 'dusk'. The film begins in the golden hour, so dusk can come later. */
 export async function loadSky(base, name) {
   const texture = await loadPicture(`${base}sky/${name}.avif`, { repeat: true });
@@ -88,19 +105,7 @@ export function createSky() {
         vec3 o = vec3(hash(i + 3.1), hash(i + 5.7), hash(i + 9.3)) - .5;
         return smoothstep(size, 0., length(f - o * .6)) * step(.88, h) * (.6 + .4 * sin(uClock * (1. + h * 3.) + h * 90.)) * (.3 + h * h);
       }
-      vec3 aurora(vec3 d) {
-        if (d.y < .02) return vec3(0.);
-        vec3 s = vec3(0.);
-        for (int i = 0; i < 24; i++) {
-          float f = (float(i) + hash(vec3(gl_FragCoord.xy, 1.))) / 24.;
-          vec2 p = d.xz / (d.y + .12) * (.5 + f * .8);
-          float w = vnoise(vec3(p * .55, uClock * .04)) * 3.;
-          float c = abs(sin(p.x * .6 - p.y * .42 + w + 1.));
-          float band = pow(max(1. - c, 0.), 9.) * (.45 + .55 * vnoise(vec3(p * 7., uClock * .3)));
-          s += mix(vec3(.05, .85, .62), vec3(.5, .22, .6), smoothstep(.3, 1., f)) * band * (1. - f * .75);
-        }
-        return s / 24. * 1.7 * smoothstep(.02, .2, d.y);
-      }
+      ${auroraGLSL}
       void main() {
         vec3 d = normalize(vD);
         vec3 c = skyColor(d, 0.);
@@ -111,7 +116,7 @@ export function createSky() {
           c += uGain * (vec3(.85, .92, 1.) * s * 1.1 + vec3(.05, .065, .11) * way) * night * night * smoothstep(.03, .3, d.y);
         }
         c += uSunCol * smoothstep(.9992, .99985, dot(d, uSunDir)) * 2.2 * (1. - smoothstep(0., .8, uTod));
-        if (uAurora > .01) c += aurora(d) * uAurora * uGain * 1.25;
+        if (uAurora > .01) c += aurora(d, hash(vec3(gl_FragCoord.xy, 1.)), 24);
         gl_FragColor = vec4(c, 1.);
       }`,
     uniforms: skyUniforms, side: THREE.BackSide, depthWrite: false,

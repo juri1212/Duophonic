@@ -1,7 +1,7 @@
 Credits for the Duophonic website
 =================================
 
-The film is drawn live in your browser. The train, the landscape, the coach, the whale,
+The film is drawn live in your browser. The train, the landscape, the coach,
 the game on her display and the music were made for this page. These parts came from others:
 
 People      "Female_Adult_08", "Male_Adult_06" and "Male_Adult_08" from the Microsoft Rocketbox
@@ -16,7 +16,7 @@ Type        Unbounded and Figtree. SIL Open Font License 1.1.
 
 Apple, the Apple logo, AirPods, AirPods Max, AirPods Pro, Mac, MacBook and macOS are trademarks
 of Apple Inc. Mac App Store is a service mark of Apple Inc.
-Duophonic is not affiliated with Apple. "Nightwhale" is not a real game.
+Duophonic is not affiliated with Apple. "Loamline" is not a real game.
 
 
 ---------------------------------------------------------------------------------------------

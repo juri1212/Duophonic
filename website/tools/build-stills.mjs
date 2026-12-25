@@ -15,8 +15,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 /**
  * `cut` is the part of the picture plane in the still: left, top, width and height from the point the camera looks at,
  * where 1 is the height that the shot's own field of view covers. The same numbers are in the styles.
- * `like` is the aspect ratio of a typical window, `zoom` how much wider than the shot the camera frames there: blur and
- * plankton are sized by the window.
+ * `like` is the aspect ratio of a typical window, `zoom` how much wider than the shot the camera frames there: blur is
+ * sized by the window.
  */
 const stills = [
   { name: 'title', mode: 'title', cut: [-1.62, -0.345, 2.7, 1.145], scale: 1000, like: 1.6, zoom: 1 },
@@ -45,7 +45,6 @@ async function shoot(stills) {
     // The shot as it is on a wide window; the cut replaces what that window would show of it.
     stage.aspect = 1.6;
     camera.setViewOffset = camera.clearViewOffset = () => offset.call(camera, 1.6, 1, x + 0.8, y + 0.5, w, h);
-    stage.whale.pointScale.value = 2 * scale * zoom * 1.3;
     const blur = (like * zoom) / w;
     post.lensPass.uniforms.uMax.value = 0.016 * blur;
     post.render = (scene, view, state) => {

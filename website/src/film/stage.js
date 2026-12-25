@@ -4,13 +4,13 @@ import { Cabin, cabinEnvironments } from '../cabin/cabin.js';
 import { earbuds, headphones, laptop, SCREEN } from '../cabin/props.js';
 import { CABIN, SEATS } from '../cabin/sizes.js';
 import { Post } from '../post.js';
+import { Race } from '../race/race.js';
 import { unpack } from '../shapes/pack.js';
 import { createSky, loadSky, skyUniforms, sunDir } from '../world/sky.js';
 import { Land, outdoorUniforms } from '../world/land.js';
 import { Track } from '../world/track.js';
 import { Train } from '../world/train.js';
 import { Water } from '../world/water.js';
-import { Whale } from '../world/whale.js';
 import { LAPTOP, compose } from './film.js';
 import { Game } from './game.js';
 import { BEAT } from './time.js';
@@ -73,7 +73,7 @@ export class Stage {
     const small = Math.min(this.canvas.width, this.canvas.height) < 900;
     this.fetched = golden.then(between).then(() => Promise.all([loadCharacters(base, { small, onProgress: step }), count(loadSky(base, 'dusk'))]));
     this.fetched.catch(() => {});
-    const coach = this.#outside(shapes.outside, golden, fonts).then(async () => { step(); await this.#coach(shapes.coach, step); });
+    const coach = this.#outside(shapes.outside, golden, fonts).then(async () => { step(); await this.#coach(shapes, step); });
     // The coach is put together while the two of them are still on their way.
     this.whole = Promise.all([this.fetched, coach]).then(async ([[{ her, him }]]) => { await this.#board(her, him); step(); });
     this.whole.catch(() => {});
@@ -94,7 +94,7 @@ export class Stage {
     this.sun.shadow.radius = 3;
     this.sun.shadow.camera.near = 0.1;
     this.sun.shadow.camera.far = 24;
-    // Light from the display on her face, and from the whale through the window.
+    // Light from the display on her face.
     this.glare = new THREE.SpotLight(color(0.42, 0.9, 1), 1, 4, 1, 0.9, 1.6);
     this.glare.position.set(LAPTOP[0] + 0.28, F + 0.92, SEATS.aisle);
     this.glare.target.position.set(-0.4, F + 1.15, SEATS.aisle - 0.12);
@@ -141,12 +141,18 @@ export class Stage {
     ], pause);
     step();
 
-    const made = await shapes, whale = unpack(made.whale);
+    const made = await shapes.coach;
     this.cabin = new Cabin(made.interior, made.surfaces);
     const indoor = this.indoor = new THREE.Group();
     indoor.add(this.cabin.group);
     await pause();
-    this.game = new Game(whale);
+    const { ridge, ...played } = await shapes.game;
+    // The same rider in the game and outside the window.
+    played.rider = Object.fromEntries(Object.entries(played.rider).map(([name, shape]) => [name, unpack(shape)]));
+    this.game = new Game(played);
+    await pause();
+    this.race = new Race(ridge, played.rider);
+    await pause();
     this.laptop = laptop(this.game.target.texture);
     this.laptop.group.position.set(...LAPTOP);
     indoor.add(this.laptop.group);
@@ -155,15 +161,13 @@ export class Stage {
 
     // Compiled next to the picture that is already running.
     scene.environment = this.environments[0];
-    this.whale = new Whale(whale);
-    this.whale.group.traverse((o) => { o.renderOrder = 1; });
     const compiling = [], rest = breathe();
     for (const [what, target, place] of [
-      ...[...this.cabin.group.children, this.laptop.group, this.whale.group].map((o) => [o, post.main, scene]),
+      ...[...this.cabin.group.children, this.laptop.group, this.race.group].map((o) => [o, post.main, scene]),
       [this.game.scene, this.game.target], [this.game.hud, this.game.target], ...post.inside.map((material) => [[material], post.main]),
     ]) { compiling.push(this.#compile(what, target, place)); await rest(); }
     await Promise.all(compiling);
-    this.outdoor.add(this.whale.group);
+    this.outdoor.add(this.race.group);
     this.#fit();
     step();
   }
@@ -254,7 +258,6 @@ export class Stage {
   #fit() {
     const [w, h] = this.size;
     this.water.resize(Math.round(w * 0.5), Math.round(h * 0.5));
-    if (this.whale) this.whale.pointScale.value = h * 1.3;
     // Up close, the display is wider than the picture.
     this.game?.resize(w * Math.max(1, (this.near.height * SCREEN.w) / SCREEN.h / this.aspect));
   }
@@ -352,7 +355,7 @@ export class Stage {
     const { scene, renderer, post } = this;
     renderer.info.reset();
     this.#frame(state, clock);
-    const { tod, travel, whale } = state;
+    const { tod, travel } = state;
 
     // The world outside.
     skyUniforms.uTod.value = tod;
@@ -366,21 +369,10 @@ export class Stage {
     this.water.update(clock);
     this.land.update(travel, clock);
     this.track.update(travel);
+    if (this.race) { if (state.race) this.race.update(travel, clock, state.race, this.size[1] / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2); else this.race.group.visible = false; }
     this.train.open = !!state.open;
     this.train.group.visible = !!state.train;
     this.train.dazzle(this.camera.position, lerp(0.28, 1, Math.min(1, tod)));
-    if (this.whale) {
-      const { group, uniforms } = this.whale;
-      group.visible = whale.visible;
-      uniforms.uClock.value = clock;
-      uniforms.uPulse.value = Math.exp(-(clock / BEAT % 2) * 1.6) * 0.6;
-      group.position.set(...whale.position);
-      group.scale.setScalar(whale.scale);
-      group.rotation.set(whale.roll, whale.yaw, whale.pitch);
-    }
-    const lit = whale.visible ? 1 : 0;
-    outdoorUniforms.uGlowPos.value.set(...whale.position, lit * 0.55);
-    this.water.uniforms.uGlow.value.set(...whale.position, lit);
 
     // The coach.
     if (this.indoor) this.indoor.visible = !!state.cabin;
@@ -400,11 +392,11 @@ export class Stage {
       const close = state.inside && state.eye[0] < 1.5;
       this.cabin.close = close;
       this.sun.color.setRGB(...(tod < 1 ? [1, 0.62, 0.34] : [0.12, 0.9, 0.85]));
-      // At night the same light comes from the whale.
-      const near = whale.visible ? Math.exp(-((whale.position[0] / 26) ** 2)) : 0;
-      this.sun.intensity = tod < 1 ? 6.4 * day * flicker : 0.3 + near * 2.6;
+      // At night the same light comes from the northern lights, which swell and fade.
+      const glow = skyUniforms.uAurora.value * (0.8 + 0.2 * Math.sin(clock * 0.7));
+      this.sun.intensity = tod < 1 ? 6.4 * day * flicker : 0.3 + glow * 1.7;
       const focus = close ? V(-0.2, 2.1, -0.5) : V(2.6, 2.1, 0);
-      const dir = tod < 1 ? V(sunDir.x, 0.21, sunDir.z).normalize() : V(whale.position[0] * 0.03 + 0.25, 0.3, -1).normalize();
+      const dir = tod < 1 ? V(sunDir.x, 0.21, sunDir.z).normalize() : V(0.35, 0.5, -1).normalize();
       this.sun.position.copy(dir).multiplyScalar(11).add(focus);
       this.sun.target.position.copy(focus);
       const c = this.sun.shadow.camera, w = close ? 2.1 : 8.5;
@@ -419,7 +411,7 @@ export class Stage {
     if (state.cabin && state.inside) {
       const open = mode !== 'film' || t >= 31.8;
       if (this.game.open !== open) this.game.draw(open);
-      if (this.#faces()) this.game.render(renderer, clock, Math.exp(-(clock / BEAT % 1) * 4));
+      if (this.#faces()) this.game.render(renderer, clock);
     }
     if (this.laptop) this.laptop.material.color.setScalar(state.screen ? 1.05 : 1.5);
 
