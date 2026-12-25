@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard !isAnotherInstanceRunning else {
             logger.info("Duophonic is already running; quitting")
+            #if DEBUG
+                explainQuitting()
+            #endif
             NSApp.terminate(nil)
             return
         }
@@ -44,6 +47,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .contains { $0 != .current }
     }
+
+    #if DEBUG
+        /// Otherwise a development build seems to do nothing. Visible when the binary is run directly.
+        private func explainQuitting() {
+            let others = NSRunningApplication.runningApplications(
+                withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
+            ).filter { $0 != .current }
+            for other in others {
+                let path = other.bundleURL?.path ?? "unknown path"
+                fputs(
+                    "Duophonic is already running (pid \(other.processIdentifier), \(path)), so this build quits. Only one can run at a time.\n",
+                    stderr)
+            }
+            exit(1)
+        }
+    #endif
 
     /// `kill`, `killall` and logout scripts send signals that would otherwise skip cleanup and
     /// leave the system output pointing at the aggregate.

@@ -14,7 +14,8 @@ npm run preview   # serves dist/
 ```
 
 - `?t=25` starts the film at second 25, without sound.
-- `#download`, or any other hash, skips the film. So does the *reduce motion* setting; the film still plays from **Watch the intro**.
+- `?t=42&hold` stops it there, to look at one moment. `<html>` gets the class `film-held` once the picture is ready to be captured. This only works with `npm run dev`, and so do seconds after the switch (33.6) without `hold`; the built page waits at the switch.
+- `#top`, or any other hash, skips the film. So does the *reduce motion* setting; the film still plays from **Watch the intro**.
 - Without WebGL or JavaScript, the page shows stills instead.
 
 ## Where things are

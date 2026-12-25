@@ -18,7 +18,8 @@ const canvas = $('#film');
 // `live`: the title moves; `ready`: so can everything else. `quick`: that won't take long after the title.
 // `held` and `back`: when the film stopped in front of a coach that wasn't there yet, and when it went on.
 const film = { mode: 'title', origin: 0, dropAt: Infinity, hero: 0, stage: null, live: false, ready: false, quick: false, held: 0, back: -Infinity, waking: false, queued: null, link: null, paused: 0 };
-const seconds = () => performance.now() / 1000;
+/** While developing, `film.still` stops this clock: see ?hold at the end of the file. */
+const seconds = () => (import.meta.env.DEV ? film.still : null) ?? performance.now() / 1000;
 /** The film takes over from a still of its first frame: it stands for a moment, then gathers speed. */
 const wake = (t) => { const over = 2.6, u = clamp((t - 0.45) / over); return over * (u ** 3 - u ** 4 / 2) + Math.max(0, t - 0.45 - over); };
 const params = new URLSearchParams(location.search);
@@ -417,7 +418,22 @@ if (html.classList.contains('at-page')) {
 requestAnimationFrame(frame);
 
 if (params.has('t')) {
-  // For checking single moments: ?t=25 starts there.
-  load().whole.then(() => begin({ muted: true })).then(() => { film.origin = seconds() - Number(params.get('t')); });
+  // For checking single moments: ?t=25 starts there. While developing, seconds after the switch work too, and ?t=42&hold stays there.
+  const at = Number(params.get('t'));
+  load().whole.then(() => begin({ muted: true })).then(() => {
+    film.origin = seconds() - at;
+    if (import.meta.env.DEV) {
+      if (at >= FLIP) { film.dropAt = FLIP; film.shared = true; filmPanel.set(true, true); }
+      if (params.has('hold')) hold(Math.min(at, END));
+    }
+  });
+}
+/** Stops the film at a moment, as sharp as it gets, and draws it once for each size of the window, so that pictures of it can be compared. */
+function hold(at) {
+  if (!film.stage) return;
+  Object.assign(film, { still: at, origin: 0, live: false });
+  new ResizeObserver(() => { fit(); pace.detail = pace.most; fit(); draw(); }).observe(canvas);
+  // The bars and the captions take a second to move into place.
+  setTimeout(() => html.classList.add('film-held'), 1200);
 }
 if (import.meta.env.DEV) window.duophonic = { film, sound, pace, filmPanel, begin, toPage, seconds };
