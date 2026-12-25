@@ -271,7 +271,7 @@ footer .fine { max-width: 52rem; }
   .actions { flex-direction: column; align-items: flex-start; gap: 0; }
   .quiet { padding-inline: .2rem; }
   :root { --bar: clamp(64px, 13vh, 120px); }
-  .window img { aspect-ratio: 4 / 5; object-position: 38% 50%; }
+  .window img { aspect-ratio: 4 / 5; object-position: 42% 50%; }
 }
 
 @media (max-aspect-ratio: 11/10) and (min-width: 700px) {

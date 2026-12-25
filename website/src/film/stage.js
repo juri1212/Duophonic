@@ -4,6 +4,8 @@ import { Cabin, cabinEnvironments } from '../cabin/cabin.js';
 import { earbuds, headphones, laptop, SCREEN } from '../cabin/props.js';
 import { CABIN, SEATS } from '../cabin/sizes.js';
 import { Post } from '../post.js';
+import { Race } from '../race/race.js';
+import { unpack } from '../shapes/pack.js';
 import { createSky, loadSky, skyUniforms, sunDir } from '../world/sky.js';
 import { Land, outdoorUniforms } from '../world/land.js';
 import { Track } from '../world/track.js';
@@ -144,7 +146,12 @@ export class Stage {
     const indoor = this.indoor = new THREE.Group();
     indoor.add(this.cabin.group);
     await pause();
-    this.game = new Game(await shapes.game);
+    const { ridge, ...played } = await shapes.game;
+    // The same rider in the game and outside the window.
+    played.rider = Object.fromEntries(Object.entries(played.rider).map(([name, shape]) => [name, unpack(shape)]));
+    this.game = new Game(played);
+    await pause();
+    this.race = new Race(ridge, played.rider);
     await pause();
     this.laptop = laptop(this.game.target.texture);
     this.laptop.group.position.set(...LAPTOP);
@@ -156,10 +163,11 @@ export class Stage {
     scene.environment = this.environments[0];
     const compiling = [], rest = breathe();
     for (const [what, target, place] of [
-      ...[...this.cabin.group.children, this.laptop.group].map((o) => [o, post.main, scene]),
+      ...[...this.cabin.group.children, this.laptop.group, this.race.group].map((o) => [o, post.main, scene]),
       [this.game.scene, this.game.target], [this.game.hud, this.game.target], ...post.inside.map((material) => [[material], post.main]),
     ]) { compiling.push(this.#compile(what, target, place)); await rest(); }
     await Promise.all(compiling);
+    this.outdoor.add(this.race.group);
     this.#fit();
     step();
   }
@@ -361,6 +369,7 @@ export class Stage {
     this.water.update(clock);
     this.land.update(travel, clock);
     this.track.update(travel);
+    if (this.race) { if (state.race) this.race.update(travel, clock, state.race, this.size[1] / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2); else this.race.group.visible = false; }
     this.train.open = !!state.open;
     this.train.group.visible = !!state.train;
     this.train.dazzle(this.camera.position, lerp(0.28, 1, Math.min(1, tod)));

@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 import { unpack } from '../shapes/pack.js';
-import { WATER } from './sizes.js';
+import { PERIOD, WATER } from './sizes.js';
 import { noiseGLSL, skyGLSL, skyUniforms } from './sky.js';
-
-/** The scenery repeats after this many meters; haze hides the seam. */
-export const PERIOD = 3200;
 
 /** Everything outdoors: vertex colors under the sun and the sky, fading into the air. */
 export const outdoorUniforms = {

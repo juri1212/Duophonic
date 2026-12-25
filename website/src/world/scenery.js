@@ -4,7 +4,7 @@ import { pack } from '../shapes/pack.js';
 import { merge, paint, random } from './paint.js';
 import { viaduct } from './viaduct.js';
 
-function noise2(seed) {
+export function noise2(seed) {
   const r = random(seed);
   const table = Float64Array.from({ length: 4096 }, r);
   const at = (x, y) => table[(x * 73 + y * 179) & 4095];

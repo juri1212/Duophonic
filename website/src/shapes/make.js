@@ -3,6 +3,7 @@ import { interior } from '../cabin/interior.js';
 import { surfaces } from '../cabin/textures.js';
 import { forest } from '../downhill/forest.js';
 import { rider } from '../downhill/rider.js';
+import { ridge } from '../race/ridge.js';
 import { scenery } from '../world/scenery.js';
 import { pack } from './pack.js';
 
@@ -12,5 +13,5 @@ const packed = (shapes) => Object.fromEntries(Object.entries(shapes).map(([name,
 export const make = {
   outside: () => scenery(),
   coach: () => ({ interior: packed(interior()), surfaces: surfaces(), headphones: packed(headphoneShapes()) }),
-  game: () => ({ ...forest(), rider: rider() }),
+  game: () => ({ ...forest(), rider: rider(), ridge: ridge() }),
 };

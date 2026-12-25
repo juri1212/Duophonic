@@ -298,6 +298,36 @@ function rails(length, from, to, level) {
   return bus;
 }
 
+/**
+ * The rider outside: tires on dirt while the wheels touch the ground, the clicking freewheel while they don't. `ground` is
+ * 1 and 0 for that, `level` how close he is, `pan` where.
+ */
+function bike(bus, from, to, ground, level, pan) {
+  const dirt = svf('bp', 0.8), grit = svf('bp', 1.4), tick = svf('bp', 3.2), ring = svf('bp', 5);
+  dirt.tune(520); grit.tune(2300); tick.tune(3600); ring.tune(5400);
+  let turn = 0, since = 1;
+  bus.play(from, to - from, (t, out, k) => {
+    const at = from + t, on = ground(at), l = level(at), p = pan(at);
+    // The pawls click a little slower the longer the wheel spins freely.
+    turn += (62 - 7 * Math.sin(at * 0.9)) / SR; since += 1 / SR;
+    if (turn >= 1) { turn -= 1; since = 0; }
+    const rumble = 0.6 + 0.4 * Math.sin(at * 61) * Math.sin(at * 23), hiss = noise[(k * 2 + 1234) % noise.length], hit = noise[(k + 60000) % noise.length] * Math.exp(-since * 900);
+    const v = ((dirt(hiss) * 0.8 * rumble + grit(hiss) * 0.2) * on + (tick(hit) * 3 + ring(hit) * 1.3) * (1 - on)) * l;
+    out[0] = v * (1 - p) * 0.5; out[1] = v * (1 + p) * 0.5;
+  });
+}
+
+/** Both tires come down: a dull thump and a spray of dirt. */
+function landing(bus, at, gain = 1, pan = 0) {
+  const spray = svf('bp', 0.7); spray.tune(1500);
+  let p = 0;
+  bus.play(at, 0.7, (t, out, k) => {
+    p += (48 + 70 * Math.exp(-t * 28)) / SR;
+    const v = (Math.sin(p * TAU) * (Math.exp(-t * 13) + 0.5 * Math.exp(-(((t - 0.07) * 40) ** 2))) * 0.6 + spray(noise[(k * 3 + 777) % noise.length]) * Math.exp(-t * 9) * 0.5) * Math.min(1, t * 400) * gain;
+    out[0] = v * (1 - pan); out[1] = v * (1 + pan);
+  });
+}
+
 function chime(bus, at, notes, gain = 1) {
   notes.forEach((note, i) => { const f = hz(note); bus.play(at + i * 0.075, 1.4, (t, out) => { const v = (Math.sin(TAU * f * t) + 0.4 * Math.sin(TAU * f * 2.756 * t) * Math.exp(-t * 9) + 0.2 * Math.sin(TAU * f * 5.4 * t) * Math.exp(-t * 22)) * Math.exp(-t * 4.2) * Math.min(1, t * 900) * 0.11 * gain; out[0] = v; out[1] = v; }); });
 }
@@ -370,6 +400,10 @@ const sections = {
     instruments.riser(room, 5.4, 1.78, 0.7);
     master.mix(wind(n, track([[0, 0.05], [7.15, 0.06], [7.25, 0.24], [14.3, 0.2], [14.5, 0.07]]), () => 420), 0.7);
     master.mix(rails(n, 0, 8 * BAR, track([[0, 0.05], [7.2, 0.24], [14.3, 0.2], [14.5, 0.08]])), 0.8);
+    // The rider passes the window, hops, and jumps over the train at 7.38 s; he lands on the other side 4 s later. See src/race/line.js.
+    const ground = track([[5.31, 1], [5.33, 0], [6.49, 0], [6.51, 1], [7.37, 1], [7.39, 0], [11.33, 0], [11.35, 1]]);
+    bike(room, 3.6, 14.4, ground, track([[3.6, 0], [4.9, 0.16], [7.15, 0.2], [7.25, 0.5], [8.6, 0.42], [10.7, 0.8], [11.35, 0.62], [13.4, 0.5], [14.35, 0]]), track([[3.6, -0.5], [7.1, 0.35], [7.3, -0.1], [10.7, 0.1], [11, 0]]));
+    landing(room, 6.5, 0.22, 0.2); landing(room, 11.34, 0.75);
     return master.mix(room, 0.9).mix(reverb(room, { time: 4.2 }), 0.75);
   },
 

@@ -28,7 +28,9 @@ npm run preview   # serves dist/
 | `src/film/stage.js` | Light, characters and rendering for a given moment |
 | `src/film/pace.js` | How sharp the film is drawn, and how often |
 | `src/film/game.js` | *Loamline*, the downhill mountain bike game on her display |
+| `src/film/rider.js` | The rider of the game, who also turns up outside the train |
 | `src/downhill/` | The shapes of the game: its trail, the woods, the rider and the bike |
+| `src/race/` | The same rider in the real night: his way along the ridge and over the train |
 | `src/world/`, `src/cabin/` | Landscape, train; coach and props |
 | `src/shapes/` | Works out the shapes of the landscape, the coach and the game in a worker, next to the page |
 | `src/post.js` | Depth of field, bloom, grading |
