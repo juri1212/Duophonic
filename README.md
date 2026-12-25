@@ -128,7 +128,7 @@ xcodebuild -project Duophonic.xcodeproj -scheme Duophonic -configuration Debug \
 open build/Build/Products/Debug/Duophonic.app
 ```
 
-Quit any other running copy of Duophonic first (e.g. the one in `/Applications`), otherwise macOS may just bring that one to the front. To see the app's console output, run the binary directly instead of using `open`:
+Quit any other running copy of Duophonic first (e.g. the one in `/Applications`), because only one can run at a time and the new one quits itself. To see the app's console output, including that it quit for this reason, run the binary directly instead of using `open`:
 
 ```bash
 build/Build/Products/Debug/Duophonic.app/Contents/MacOS/Duophonic

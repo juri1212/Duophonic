@@ -38,12 +38,16 @@ if [ ${#MODIFIED_FILES[@]} -gt 0 ]; then
     done
     echo ""
 
-    # Try to prompt the user using /dev/tty
-    if [ -e /dev/tty ]; then
+    # Only ask when someone can answer: /dev/tty exists everywhere, but opens only with a
+    # terminal, and the question has to be visible there.
+    if [ -t 2 ] && { : < /dev/tty; } 2>/dev/null; then
         # Prompt the user for input
        while true; do
             # Read input from /dev/tty
-            read -p "Would you like to inspect the changes before commit [y/n(o I trust my formatter)]? " RESPONSE < /dev/tty
+            if ! read -p "Would you like to inspect the changes before commit [y/n(o I trust my formatter)]? " RESPONSE < /dev/tty; then
+                echo "No answer. Commit has been aborted; the formatted files are staged."
+                exit 1
+            fi
 
             # Convert response to lowercase using 'tr'
             RESPONSE=$(echo "$RESPONSE" | tr '[:upper:]' '[:lower:]')    
@@ -62,10 +66,11 @@ if [ ${#MODIFIED_FILES[@]} -gt 0 ]; then
             fi
         done
     else
-        # Cannot prompt the user; proceed or abort based on your preference
-        echo "Cannot prompt for input (no /dev/tty available)."
-        echo "Proceeding with the commit by default."
-        swift-format lint --strict -r Duophonic DuophonicTests
+        echo "No terminal to ask in: the formatted files are staged and part of this commit."
+        if ! swift-format lint --strict -r Duophonic DuophonicTests; then
+            echo "Commit has been aborted: fix the lint errors above."
+            exit 1
+        fi
         exit 0
     fi
 else
