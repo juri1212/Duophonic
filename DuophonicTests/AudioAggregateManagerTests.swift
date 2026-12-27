@@ -80,6 +80,43 @@ import Testing
         #expect(!manager.canEnable)
     }
 
+    @Test func onlyDeviceIsNeverSelectedForBothRoles() {
+        hardware.devices = [speakers]
+        hardware.defaultDevices[.output] = speakers.uid
+        let manager = makeManager()
+
+        manager.select(speakers.uid, for: .secondary)
+        manager.refreshDevices()
+
+        #expect(manager.primaryUID == nil)
+        #expect(manager.secondaryUID == speakers.uid)
+
+        hardware.devices.append(airPods)
+        hardware.simulateChange()
+
+        #expect(manager.primaryUID == airPods.uid)
+        #expect(manager.canEnable)
+    }
+
+    /// Earlier versions could save the same device for both roles.
+    @Test func savedDuplicateSelectionIsRepaired() {
+        hardware.devices = [speakers]
+        defaults.set(speakers.uid, forKey: "primaryDeviceUID")
+        defaults.set(speakers.uid, forKey: "secondaryDeviceUID")
+
+        let manager = makeManager()
+
+        #expect(manager.primaryUID == speakers.uid)
+        #expect(manager.secondaryUID == nil)
+        #expect(defaults.string(forKey: "secondaryDeviceUID") == nil)
+
+        hardware.devices.append(airPods)
+        hardware.simulateChange()
+
+        #expect(manager.secondaryUID == airPods.uid)
+        #expect(manager.canEnable)
+    }
+
     @Test func cannotSelectUnknownDevice() {
         let manager = makeManager()
 

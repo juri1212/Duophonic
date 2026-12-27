@@ -286,12 +286,19 @@ final class AudioAggregateManager: ObservableObject {
 
     /// Fills empty selections: the current output becomes primary, and the secondary prefers
     /// headphones. Disconnected selections are kept so they come back when reconnected.
+    /// A role stays empty rather than sharing the other role's device.
     private func selectMissingDevices() {
         var changed = false
+        if primaryUID != nil, primaryUID == secondaryUID {
+            // Earlier versions could save the same device for both roles.
+            secondaryUID = nil
+            changed = true
+        }
         if primaryUID == nil {
             let current = hardware.defaultDeviceUID(.output)
-            primaryUID = (devices.first { $0.uid == current } ?? devices.first)?.uid
-            changed = primaryUID != nil
+            let candidates = devices.filter { $0.uid != secondaryUID }
+            primaryUID = (candidates.first { $0.uid == current } ?? candidates.first)?.uid
+            changed = changed || primaryUID != nil
         }
         if secondaryUID == nil {
             let candidates = devices.filter { $0.uid != primaryUID }
