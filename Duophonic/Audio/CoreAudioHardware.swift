@@ -77,14 +77,22 @@ final class CoreAudioHardware: AudioHardware {
     }
 
     func setVolume(_ volume: Double, ofDeviceWithUID uid: String) throws {
+        let id = try deviceID(forUID: uid)
         var address = Self.address(
             kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
         var value = Float32(min(max(volume, 0), 1))
         try check(
             AudioObjectSetPropertyData(
-                deviceID(forUID: uid), &address, 0, nil, UInt32(MemoryLayout<Float32>.size),
-                &value),
+                id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value),
             "Setting the volume")
+        // A device muted before sharing would stay silent at any volume.
+        if value > 0,
+            uint32(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, of: id) == 1
+        {
+            try setUInt32(
+                0, kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, of: id,
+                operation: "Unmuting")
+        }
     }
 
     // MARK: - Aggregates
@@ -361,10 +369,11 @@ final class CoreAudioHardware: AudioHardware {
     }
 
     private func setUInt32(
-        _ value: UInt32, _ selector: AudioObjectPropertySelector, of id: AudioObjectID,
-        operation: String
+        _ value: UInt32, _ selector: AudioObjectPropertySelector,
+        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+        of id: AudioObjectID, operation: String
     ) throws {
-        var address = Self.address(selector)
+        var address = Self.address(selector, scope)
         var value = value
         try check(
             AudioObjectSetPropertyData(

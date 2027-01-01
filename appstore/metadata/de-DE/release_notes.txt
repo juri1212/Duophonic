@@ -1,1 +1,1 @@
-Duophonic hat eine neue Website. Steig ein auf duophonic.be4th.com. Die App selbst funktioniert wie bisher.
+Die Lautstärketasten funktionieren jetzt auch während des Teilens. Schalte in Duophonic „Volume Keys Change Both“ ein und erlaube die Eingabeüberwachung: Dann ändern sie beide Ausgänge zugleich und behalten das Verhältnis zwischen ihnen bei.

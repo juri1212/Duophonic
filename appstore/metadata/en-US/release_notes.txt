@@ -1,1 +1,1 @@
-Duophonic has a new website. Take the train at duophonic.be4th.com. The app itself works the same as before.
+The volume keys now work while you share. Turn on “Volume Keys Change Both” in Duophonic, allow Input Monitoring, and they change both outputs at once while keeping the balance between them.

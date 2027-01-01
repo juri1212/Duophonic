@@ -227,6 +227,7 @@
                 .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
                 .environmentObject(manager)
                 .environmentObject(LaunchAtLogin())
+                .environmentObject(VolumeKeys())
         }
     }
 
@@ -581,7 +582,7 @@
                 manager: .screenshot(
                     .alexAirPods, .speakers, others: [.samAirPods, .display, .interface]),
                 expandedRole: .secondary,
-                zoom: 1.14
+                zoom: 1.08
             )
         }
     }

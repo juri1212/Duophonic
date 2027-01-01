@@ -399,6 +399,141 @@ import Testing
 
         #expect(manager.device(for: .secondary)?.volume == nil)
     }
+
+    // MARK: - Volume keys
+
+    /// Presses a key long after the previous one, so the devices have settled.
+    private func press(_ key: VolumeKey, _ manager: AudioAggregateManager, fine: Bool = false) {
+        keyPresses.count += 1
+        manager.pressVolumeKey(
+            key, fine: fine, at: Date(timeIntervalSinceReferenceDate: keyPresses.count * 10))
+    }
+
+    private final class KeyPresses { var count = 0.0 }
+    private let keyPresses = KeyPresses()
+
+    private func volume(_ device: AudioDevice) -> Double {
+        hardware.devices.first { $0.uid == device.uid }?.volume ?? -1
+    }
+
+    private func expectVolumes(
+        _ speakersVolume: Double, _ airPodsVolume: Double,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #expect(
+            abs(volume(speakers) - speakersVolume) < 0.0001
+                && abs(volume(airPods) - airPodsVolume) < 0.0001,
+            "\(volume(speakers)), \(volume(airPods))", sourceLocation: sourceLocation)
+    }
+
+    private func makeSharingManager() -> AudioAggregateManager {
+        let manager = makeManager()
+        manager.setEnabled(true)
+        return manager
+    }
+
+    @Test func volumeKeysKeepTheProportion() {
+        let manager = makeSharingManager()
+
+        press(.up, manager)
+        expectVolumes(0.5625, 0.45)
+
+        press(.down, manager)
+        press(.down, manager)
+        expectVolumes(0.4375, 0.35)
+
+        press(.up, manager, fine: true)
+        expectVolumes(0.453125, 0.3625)
+    }
+
+    @Test func volumeKeysDoNothingWhileNotSharing() {
+        let manager = makeManager()
+
+        press(.up, manager)
+
+        expectVolumes(0.5, 0.4)
+    }
+
+    @Test func proportionSurvivesBothEndsOfTheRange() {
+        let manager = makeSharingManager()
+
+        for _ in 0..<20 { press(.up, manager) }
+        expectVolumes(1, 0.8)
+        for _ in 0..<20 { press(.down, manager) }
+        expectVolumes(0, 0)
+        for _ in 0..<8 { press(.up, manager) }
+        expectVolumes(0.5, 0.4)
+    }
+
+    @Test func muteKeySilencesBothAndRestoresThem() {
+        let manager = makeSharingManager()
+
+        press(.mute, manager)
+        expectVolumes(0, 0)
+        press(.mute, manager)
+        expectVolumes(0.5, 0.4)
+
+        press(.mute, manager)
+        press(.up, manager)
+        expectVolumes(0.5625, 0.45)
+    }
+
+    @Test func proportionSurvivesDevicesThatRound() {
+        let manager = makeSharingManager()
+
+        for key in Array(repeating: VolumeKey.down, count: 7) + Array(repeating: .up, count: 7) {
+            press(key, manager)
+            for index in hardware.devices.indices {
+                hardware.devices[index].volume = hardware.devices[index].volume
+                    .map { ($0 * 16).rounded() / 16 }
+            }
+            hardware.simulateChange()
+        }
+
+        // 0.4 rounded to sixteenths.
+        expectVolumes(0.5, 0.375)
+    }
+
+    @Test func changingOneOutputSetsANewProportion() {
+        let manager = makeSharingManager()
+        press(.up, manager)
+
+        manager.setVolume(0.75, for: .primary)
+        manager.setVolume(0.25, for: .secondary)
+        press(.down, manager)
+        expectVolumes(0.6875, 0.6875 / 3)
+
+        // On the headphones themselves.
+        hardware.devices[1].volume = 0.6875
+        hardware.simulateChange()
+        press(.down, manager)
+        expectVolumes(0.625, 0.625)
+    }
+
+    @Test func lateReportsDoNotDisturbAHeldKey() {
+        let manager = makeSharingManager()
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        manager.pressVolumeKey(.up, at: start)
+        manager.pressVolumeKey(.up, at: start + 0.1)
+
+        // The headphones still report the volume from before the first press.
+        hardware.devices[1].volume = 0.4
+        hardware.simulateChange()
+        manager.pressVolumeKey(.up, at: start + 0.2)
+
+        expectVolumes(0.6875, 0.55)
+    }
+
+    @Test func volumeKeysChangeTheOnlyOutputWithVolumeControl() {
+        let manager = makeManager()
+        manager.select(headphones.uid, for: .secondary)
+        manager.setEnabled(true)
+
+        press(.up, manager)
+
+        expectVolumes(0.5625, 0.4)
+        #expect(manager.device(for: .secondary)?.volume == nil)
+    }
 }
 
 @Suite struct AudioDeviceCategoryTests {

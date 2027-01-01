@@ -37,6 +37,8 @@ final class AudioAggregateManager: ObservableObject {
     private var activeAggregateUID: String? {
         didSet { isEnabled = activeAggregateUID != nil }
     }
+    /// Set by the volume keys, and dropped when a volume is set for one output alone.
+    private var linkedVolumes: LinkedVolumes?
     /// Names of the selected devices, so disconnected selections can still be shown.
     private var knownNames: [String: String]
 
@@ -119,11 +121,33 @@ final class AudioAggregateManager: ObservableObject {
     }
 
     func setVolume(_ volume: Double, for role: Role) {
-        guard let uid = uid(for: role),
-            let index = devices.firstIndex(where: { $0.uid == uid }),
-            devices[index].supportsVolume
-        else { return }
-        let volume = min(max(volume, 0), 1)
+        guard let device = device(for: role), device.supportsVolume else { return }
+        linkedVolumes = nil
+        setVolume(min(max(volume, 0), 1), ofDeviceWithUID: device.uid)
+    }
+
+    /// Changes both outputs together and keeps their proportion. Does nothing unless enabled,
+    /// because macOS handles the volume keys itself then.
+    func pressVolumeKey(_ key: VolumeKey, fine: Bool = false, at time: Date = .now) {
+        guard isEnabled else { return }
+        var current: [String: Double] = [:]
+        for device in Role.allCases.compactMap(device(for:)) {
+            current[device.uid] = device.volume
+        }
+        guard !current.isEmpty else { return }
+        var linked = LinkedVolumes(volumes: current)
+        if let linkedVolumes, linkedVolumes.describes(current, at: time) {
+            linked = linkedVolumes
+        }
+        linked.press(key, fine: fine, at: time)
+        linkedVolumes = linked
+        for (uid, volume) in linked.volumes {
+            setVolume(volume, ofDeviceWithUID: uid)
+        }
+    }
+
+    private func setVolume(_ volume: Double, ofDeviceWithUID uid: String) {
+        guard let index = devices.firstIndex(where: { $0.uid == uid }) else { return }
         devices[index].volume = volume
         do {
             try hardware.setVolume(volume, ofDeviceWithUID: uid)
