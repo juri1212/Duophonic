@@ -46,6 +46,7 @@ protocol AudioHardware: AnyObject {
     /// playing to it keep running. Safe to call repeatedly; unchanged settings are left alone.
     func updateAggregate(uid: String, mainUID: String, secondaryUID: String) throws
     func destroyAggregate(uid: String) throws
+    /// Also unmutes the device when `volume` is above zero.
     func setVolume(_ volume: Double, ofDeviceWithUID uid: String) throws
     /// Calls `handler` on the main thread after devices, default devices or volumes changed.
     /// Bursts of changes are coalesced into a single call.

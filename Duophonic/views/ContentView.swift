@@ -52,6 +52,7 @@ struct ContentView: View {
             .previewOnWindowGlass()
             .environmentObject(AudioAggregateManager.preview)
             .environmentObject(LaunchAtLogin())
+            .environmentObject(VolumeKeys())
     }
 
     #Preview("Sharing") {
@@ -61,5 +62,6 @@ struct ContentView: View {
             .previewOnWindowGlass()
             .environmentObject(manager)
             .environmentObject(LaunchAtLogin())
+            .environmentObject(VolumeKeys())
     }
 #endif

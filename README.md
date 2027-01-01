@@ -35,6 +35,7 @@ Requires macOS 26.1 or later.
 - Simple UI to create a system-wide aggregate output that plays to two devices at once.
 - Choose a primary and secondary output device from the detected hardware list.
 - Per-device volume sliders (for devices that support software volume control).
+- Volume keys that change both outputs together and keep their proportion, which macOS can't do for a multi-output device. Optional, because it needs the Input Monitoring permission.
 - Drift compensation on the secondary device keeps both outputs in sync during long sessions.
 - Switch either output while playing — the multi-output device is updated in place, so playback keeps running. Picking the other slot's device swaps them.
 - Follows your hardware: devices that connect or disconnect show up immediately, and a reconnected device rejoins playback automatically.
@@ -50,18 +51,21 @@ Requires macOS 26.1 or later.
 - Click either output to choose its device from the list (the first output is the clock source).
 - Use the sliders to set per-device volumes (sliders are disabled if the device does not expose a software volume control).
 - Turn on the `Audio Sharing` switch at the top to play on both outputs.
+- To use the volume keys while sharing, turn on `Volume Keys Change Both` and allow Duophonic under `System Settings` → `Privacy & Security` → `Input Monitoring`. macOS may ask to reopen the app.
 - To stop sharing, turn the switch off, quit the app, or select another output in Control Center — the previous output will be restored.
 
 ## Notes & Limitations
 
 - The aggregate device is created as a temporary, app-managed device and is removed when disabled. If the app is terminated unexpectedly the aggregate remains until Duophonic is opened again, which either resumes or removes it. You can also remove it in the Audio MIDI Setup app.
-- macOS can't change the volume of a multi-output device, so the volume keys and the Control Center slider don't work while it's enabled. Use the per-device sliders in Duophonic instead.
+- macOS can't change the volume of a multi-output device, so the Control Center slider doesn't work while it's enabled, and the volume keys only do with `Volume Keys Change Both` turned on. macOS may still show its own "no volume" indicator for a key press, because a sandboxed app can only watch the keys, not intercept them.
 - Some devices (notably certain Bluetooth or USB audio interfaces) may not expose software volume controls; in that case the slider will be disabled and you'll need to adjust hardware volume on the device itself.
 - When a Bluetooth headset's microphone is in use (e.g. during a call), macOS switches it to a lower-quality mode for both playback and recording.
 
 ## How It Works
 
 The app uses Core Audio APIs to create a stacked aggregate device that contains the two selected output devices, so both play the same channels. The primary device is the clock source (no drift compensation) while the secondary device is resampled with drift compensation so both outputs stay in sync.
+
+With `Volume Keys Change Both` turned on, a listen-only event tap watches for media keys while sharing. It never receives typed text. Each press moves the louder output by one step and the other one in proportion, so both reach silence together and keep their relation at either end. Changing one output on its own, with its slider or on the headphones, sets a new proportion.
 
 When enabled the app sets the new aggregate as both the default output and the default system output (alerts), after remembering the previous ones. Changing an output while enabled replaces the aggregate's sub-devices in place. When you disable the feature (or quit the app) it restores the previous outputs and removes the aggregate device it created.
 
@@ -135,6 +139,8 @@ build/Build/Products/Debug/Duophonic.app/Contents/MacOS/Duophonic
 ```
 
 Core Audio access is behind the `AudioHardware` protocol. `CoreAudioHardware` talks to the system, while the tests and SwiftUI previews use `InMemoryAudioHardware`.
+
+macOS ties the Input Monitoring permission for the volume keys to the app's signature. Debug builds are signed ad hoc, so after a rebuild you may have to remove Duophonic from the list in System Settings and allow it again.
 
 ### Testing routing without a second device
 

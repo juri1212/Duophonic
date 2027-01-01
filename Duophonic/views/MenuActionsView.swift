@@ -11,6 +11,7 @@ import SwiftUI
 /// The menu items below the Audio Sharing module.
 struct MenuActionsView: View {
     @EnvironmentObject private var launchAtLogin: LaunchAtLogin
+    @EnvironmentObject private var volumeKeys: VolumeKeys
 
     private static let githubURL = URL(string: "https://github.com/juri1212/Duophonic")!
     private static let soundSettingsURL = URL(
@@ -28,24 +29,30 @@ struct MenuActionsView: View {
                     "Bluetooth Settings…", systemImage: "wave.3.right",
                     url: Self.bluetoothSettingsURL)
 
-                HStack(spacing: MenuMetrics.iconSpacing) {
-                    IconBadge(systemName: "power")
-                    Text("Open at Login")
-                    Spacer()
-                    Toggle(
-                        "Open at Login",
-                        isOn: Binding(
-                            get: { launchAtLogin.isEnabled },
-                            set: { launchAtLogin.setEnabled($0) }
-                        )
+                settingToggle(
+                    "Volume Keys Change Both", systemImage: "speaker.wave.2",
+                    isOn: Binding(
+                        get: { volumeKeys.isEnabled },
+                        set: { volumeKeys.setEnabled($0) }
                     )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(DuoColor.accent)
-                    .controlSize(.mini)
+                )
+                .help("While sharing, the volume keys change both outputs in proportion")
+
+                if volumeKeys.requiresApproval {
+                    Button(
+                        "Allow in Input Monitoring Settings…", action: volumeKeys.openSystemSettings
+                    )
+                    .buttonStyle(MenuRowButtonStyle())
+                    .font(.caption)
                 }
-                .padding(.horizontal, MenuMetrics.rowPadding)
-                .padding(.vertical, 5)
+
+                settingToggle(
+                    "Open at Login", systemImage: "power",
+                    isOn: Binding(
+                        get: { launchAtLogin.isEnabled },
+                        set: { launchAtLogin.setEnabled($0) }
+                    )
+                )
 
                 if launchAtLogin.requiresApproval {
                     Button(
@@ -86,6 +93,7 @@ struct MenuActionsView: View {
         }
         .onAppear {
             launchAtLogin.refresh()
+            volumeKeys.refresh()
         }
     }
 
@@ -106,6 +114,23 @@ struct MenuActionsView: View {
             }
         }
         .buttonStyle(MenuRowButtonStyle())
+    }
+
+    private func settingToggle(
+        _ title: LocalizedStringKey, systemImage: String, isOn: Binding<Bool>
+    ) -> some View {
+        HStack(spacing: MenuMetrics.iconSpacing) {
+            IconBadge(systemName: systemImage)
+            Text(title)
+            Spacer()
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(DuoColor.accent)
+                .controlSize(.mini)
+        }
+        .padding(.horizontal, MenuMetrics.rowPadding)
+        .padding(.vertical, 5)
     }
 
     /// The standard About panel, with a link to the project as credits.
@@ -132,5 +157,6 @@ struct MenuActionsView: View {
             .padding(MenuMetrics.windowInset)
             .frame(width: MenuMetrics.windowWidth)
             .environmentObject(LaunchAtLogin())
+            .environmentObject(VolumeKeys())
     }
 #endif

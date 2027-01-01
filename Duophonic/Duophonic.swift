@@ -6,6 +6,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 import os
 
@@ -15,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Owned by the app rather than a view, so the aggregate's lifetime matches the process.
     let audioManager = AudioAggregateManager(hardware: CoreAudioHardware())
     let launchAtLogin = LaunchAtLogin()
+    let volumeKeys = VolumeKeys()
+    private lazy var volumeHUD = VolumeHUD(audioManager: audioManager)
+    private var sharingChanges: AnyCancellable?
     private var signalSources: [any DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -36,10 +40,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         quitGracefullyOnSignals()
         audioManager.start()
+        connectVolumeKeys()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         audioManager.shutdown()
+    }
+
+    private func connectVolumeKeys() {
+        volumeKeys.onPress = { [weak self] press in
+            guard let self else { return }
+            audioManager.pressVolumeKey(press.key, fine: press.isFine)
+            volumeHUD.show()
+        }
+        sharingChanges = audioManager.$isEnabled.removeDuplicates().sink { [weak self] in
+            self?.volumeKeys.isSharing = $0
+        }
     }
 
     private var isAnotherInstanceRunning: Bool {
@@ -93,6 +109,7 @@ struct Duophonic: App {
                 .frame(width: MenuMetrics.windowWidth)
                 .environmentObject(appDelegate.audioManager)
                 .environmentObject(appDelegate.launchAtLogin)
+                .environmentObject(appDelegate.volumeKeys)
         } label: {
             Image("StatusBarIcon")
                 .renderingMode(.template)  // allow system tinting for light/dark

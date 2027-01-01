@@ -4,8 +4,11 @@ How to test:
 1. Connect a second audio output to the Mac, for example wired or Bluetooth headphones, or a display with speakers. The built-in speakers count as one output.
 2. Open Duophonic from the menu bar. Click Output 1 and Output 2 to choose the two devices.
 3. Turn on the Audio Sharing switch at the top and play any audio. It plays on both outputs. Each output has its own volume slider.
-4. Turn the switch off, or quit with the Quit button. The Mac's previous output is restored.
+4. Optional: turn on "Volume Keys Change Both" and allow Duophonic in System Settings > Privacy & Security > Input Monitoring. While sharing, the volume keys now change both outputs.
+5. Turn the switch off, or quit with the Quit button. The Mac's previous output is restored.
 
 While sharing, Duophonic creates a temporary multi-output device with the public Core Audio API (AudioHardwareCreateAggregateDevice) and removes it again when sharing stops.
+
+Why Input Monitoring: macOS can't change the volume of a multi-output device, so the volume keys have no effect while sharing. Duophonic watches them with a listen-only CGEventTap that is limited to system-defined (media key) events. It never receives typed text, runs only while sharing, and is off until the user turns it on. Everything else works without the permission.
 
 The app needs no account and makes no network connections. It collects no data. "Open at Login" uses SMAppService and is off until the user turns it on.

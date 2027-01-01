@@ -6,7 +6,7 @@ Zwei Ausgänge, ein Schalter
 Wähle zwei Ausgänge, schalte „Audio Sharing“ ein, und alles, was dein Mac abspielt, kommt aus beiden. Zwei Paar AirPods, AirPods und ein Bluetooth-Lautsprecher, Kopfhörer und die Lautsprecher deines MacBook: Zwei beliebige Ausgänge spielen zusammen.
 
 Eigene Lautstärke für jeden
-Jeder Ausgang hat seinen eigenen Lautstärkeregler. So kann einer lauter drehen, ohne dass es dem anderen zu laut wird.
+Jeder Ausgang hat seinen eigenen Lautstärkeregler. So kann einer lauter drehen, ohne dass es dem anderen zu laut wird. Auf Wunsch ändern die Lautstärketasten beide zugleich und behalten das Verhältnis zwischen euch bei.
 
 Bleibt synchron
 Der erste Ausgang gibt den Takt vor, der zweite wird per Drift-Korrektur daran angeglichen. So laufen die beiden nicht langsam auseinander – auch nicht während eines zweistündigen Films.
@@ -30,7 +30,7 @@ Privatsphäre inklusive
 Kein Konto, kein Tracking, keine Werbung, kein Netzwerkzugriff. Duophonic sammelt keine Daten. Was du hörst, bleibt auf deinem Mac.
 
 Gut zu wissen
-• Während des Teilens kann macOS die Lautstärke eines Geräts mit mehreren Ausgängen nicht ändern. Die Lautstärketasten und der Regler im Kontrollzentrum pausieren daher – nutze stattdessen die Regler in Duophonic.
+• Während des Teilens kann macOS die Lautstärke eines Geräts mit mehreren Ausgängen nicht ändern. Der Regler im Kontrollzentrum pausiert daher. Die Lautstärketasten funktionieren, sobald du „Volume Keys Change Both“ einschaltest und die Eingabeüberwachung erlaubst. Was du tippst, sieht Duophonic nie.
 • Manche Geräte haben keine Software-Lautstärkeregelung. Ihr Regler ist dann nicht verfügbar, und du stellst die Lautstärke am Gerät selbst ein.
 • Wenn das Mikrofon eines Bluetooth-Headsets verwendet wird, etwa bei einem Anruf, schaltet macOS es in einen Modus mit geringerer Tonqualität.
 

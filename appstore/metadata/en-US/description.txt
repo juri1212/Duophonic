@@ -6,7 +6,7 @@ Two outputs, one switch
 Pick two outputs, turn on Audio Sharing, and everything your Mac plays comes out of both. Two pairs of AirPods, AirPods and a Bluetooth speaker, headphones and your MacBook’s speakers: any two outputs work together.
 
 A volume for each listener
-Each output has its own volume slider, so one of you can turn it up without the other being blasted.
+Each output has its own volume slider, so one of you can turn it up without the other being blasted. If you like, the volume keys change both at once and keep the balance between you.
 
 Stays in sync
 The first output sets the clock. The second is drift-corrected against it, so the two don’t slowly wander apart, even through a two-hour movie.
@@ -30,7 +30,7 @@ Private by design
 No account, no tracking, no ads, no network access. Duophonic doesn’t collect any data. Your listening stays on your Mac.
 
 Good to know
-• While sharing, macOS can’t change the volume of a multi-output device, so the volume keys and the Control Center slider pause. Use Duophonic’s sliders instead.
+• While sharing, macOS can’t change the volume of a multi-output device, so the Control Center slider pauses. The volume keys work once you turn on “Volume Keys Change Both” and allow Input Monitoring. Duophonic never sees what you type.
 • Some devices have no software volume control. Their slider is unavailable, and you can set the volume on the device itself.
 • When a Bluetooth headset’s microphone is in use, for example during a call, macOS switches it to a lower-quality mode.
 
